@@ -4,15 +4,21 @@
 			<h1>Two perspectives</h1>
 			<button v-if="!composing" type="button" class="moment-action" :disabled="!userStore.partnerProfile || saving" @click="composing = true">Ask a question</button>
 		</header>
-		<form v-if="composing" class="moment-card moment-form" @submit.prevent="createMoment">
+		<n-drawer v-model:show="composing" placement="bottom" height="min(65rem, 85dvh)" :mask-closable="!saving" :close-on-esc="!saving" style="border-radius: 1.75rem 1.75rem 0 0">
+			<n-drawer-content title="Two perspectives" :closable="!saving" :native-scrollbar="false">
+				<form class="moment-card moment-form" @submit.prevent="createMoment">
 			<label>One question for both of you <input v-model.trim="draft.title" maxlength="100" required /></label>
 			
 			<div class="moment-tools">
 				<button class="moment-action" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Share question' }}</button>
 				<button class="moment-action" type="button" :disabled="saving" @click="composing = false">Cancel</button>
 			</div>
-		</form>
-		<p v-if="error" role="alert">{{ error }}</p>
+		
+					<p v-if="error" role="alert">{{ error }}</p>
+				</form>
+			</n-drawer-content>
+		</n-drawer>
+		<p v-if="error && !composing" role="alert">{{ error }}</p>
 		<p v-if="loading" role="status">Loading…</p>
 		<p v-else-if="!items.length && !error">No questions yet.</p>
 		<div v-if="items.length || error" class="moment-tools">

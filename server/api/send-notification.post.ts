@@ -45,13 +45,43 @@ export default defineEventHandler(async (event) => {
 	const body = await readBody(event)
 	const client = serverSupabaseServiceRole<Database>(event)
 
-	let notification: { title: string; body: string; violationId?: string; rewardId?: string; contractId?: string; shopProposalId?: string; shopItemId?: string; shopAction?: string } = {
+	let notification: { title: string; body: string; violationId?: string; rewardId?: string; contractId?: string; shopProposalId?: string; shopItemId?: string; shopAction?: string; url?: string; tag?: string } = {
 		title: body.title || 'Notification',
 		body: body.body || '',
 	}
 	let subscriptions = client.from('push_subscriptions').select('*')
 
-	if (body.shopPingId !== undefined) {
+	if (body.momentId !== undefined) {
+		const { momentId, momentAction } = body
+		if (typeof momentId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(momentId) ||
+			(momentAction !== 'created' && momentAction !== 'responded')) {
+			throw createError({ statusCode: 400, statusMessage: 'Invalid moment activity' })
+		}
+		const viewer = await serverSupabaseClient<Database>(event)
+		const { data, error } = await viewer.rpc('claim_partner_moment_notification', {
+			p_id: momentId,
+			p_action: momentAction,
+		})
+		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not load moment notification' })
+		const [moment] = data ?? []
+		if (!moment) return { results: [] }
+
+		const options = {
+			letter: { path: 'open-later', title: 'A sealed letter for you', body: 'Tap to see when you can open it.' },
+			joke: { path: 'inside-jokes', title: 'A new inside joke', body: 'Your partner added a memory.' },
+			mission: { path: 'secret-missions', title: 'A secret mission for you', body: 'Read the hint and respond with a photo.' },
+			photos: { path: 'two-perspectives', title: 'Two perspectives', body: 'Your partner shared a new question.' },
+		} as const
+		const option = options[moment.kind as keyof typeof options]
+		if (!option) throw createError({ statusCode: 404, statusMessage: 'Unknown moment' })
+		notification = {
+			title: momentAction === 'created' ? option.title : moment.kind === 'mission' ? 'Mission response received' : 'Your partner added a photo',
+			body: momentAction === 'created' ? option.body : 'Tap to see the update.',
+			url: `/#/moments/${option.path}?item=${momentId}`,
+			tag: `moment-${momentId}-${momentAction}`,
+		}
+		subscriptions = subscriptions.eq('user_id', moment.recipient)
+	} else if (body.shopPingId !== undefined) {
 		const id = body.shopPingId
 		if (typeof id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
 			throw createError({ statusCode: 400, statusMessage: 'Invalid purchase ID' })

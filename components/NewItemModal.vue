@@ -75,7 +75,7 @@ const momentRoutes: Record<string, string> = {"letter":"open-later","joke":"insi
 
 function openMoment(kind: string) {
 	close()
-	return navigateTo('/moments/' + momentRoutes[kind])
+	return navigateTo({ path: '/moments/' + momentRoutes[kind], query: { compose: '1' } })
 }
 
 const showNewContractModal = ref(false)

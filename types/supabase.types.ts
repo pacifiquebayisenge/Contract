@@ -267,8 +267,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_partner_moment_notification: { Args: { p_id: string; p_action: string }; Returns: { kind: string; recipient: string }[] }
       create_partner_moment: { Args: { p_partner: string; p_kind: string; p_title: string; p_detail: string | null; p_unlock_at: string | null }; Returns: string }
-      list_partner_moments: { Args: { p_kind: string; p_before?: string; p_before_id?: string }; Returns: { id: string; author: string; partner: string; title: string; detail: string | null; unlock_at: string | null; author_photo: string | null; partner_photo: string | null; created_at: string }[] }
+      list_partner_moments: { Args: { p_kind: string; p_before?: string; p_before_id?: string; p_focus?: string }; Returns: { id: string; author: string; partner: string; title: string; detail: string | null; unlock_at: string | null; author_photo: string | null; partner_photo: string | null; created_at: string }[] }
       submit_partner_moment_photo: { Args: { p_id: string; p_photo: string }; Returns: undefined }
       set_shop_price: { Args: { p_item_id: string; p_price: number }; Returns: undefined }
       claim_shop_ping: { Args: { p_item_id: string }; Returns: boolean }

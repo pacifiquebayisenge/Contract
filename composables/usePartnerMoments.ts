@@ -6,13 +6,21 @@ export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos'
 	const client = useSupabaseClient<Database>()
 	const userStore = useUserStore()
 	const user = useSupabaseUser()
+	const route = useRoute()
+	const router = useRouter()
 	const userId = computed(() => user.value?.sub)
 	const items = ref<Moment[]>([])
 	const highlighted = ref<string | null>(null)
+	const focusedId = computed(() => typeof route.query.item === 'string' ? route.query.item : null)
 	const visibleItems = computed(() => highlighted.value
 		? [...items.value].sort((a, b) => Number(b.id === highlighted.value) - Number(a.id === highlighted.value))
 		: items.value)
 	const composing = ref(false)
+	watch(() => route.query.compose, (value) => {
+		if (value !== '1') return
+		composing.value = true
+		void router.replace({ query: { ...route.query, compose: undefined } })
+	}, { immediate: true })
 	const draft = reactive({ title: '', detail: '', unlockAt: '' })
 	const error = ref('')
 	const loading = ref(false)
@@ -41,6 +49,7 @@ export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos'
 		try {
 			const { data, error: failure } = await client.rpc('list_partner_moments', {
 				p_kind: kind,
+				...(!older && focusedId.value ? { p_focus: focusedId.value } : {}),
 				...(last ? { p_before: last.created_at, p_before_id: last.id } : {}),
 			})
 			if (failure) throw failure
@@ -73,6 +82,7 @@ export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos'
 				p_unlock_at: opens?.toISOString() ?? null,
 			})
 			if (failure) throw failure
+			if (id) notifyMoment(id, 'created')
 			composing.value = false
 			Object.assign(draft, { title: '', detail: '', unlockAt: '' })
 			await load()
@@ -125,6 +135,7 @@ export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos'
 			const photo = await compressPhoto(file)
 			const { error: failure } = await client.rpc('submit_partner_moment_photo', { p_id: id, p_photo: photo })
 			if (failure) throw failure
+			notifyMoment(id, 'responded')
 			await load()
 		} catch {
 			error.value = 'Could not save that photo. Try a JPEG or PNG.'
@@ -133,16 +144,21 @@ export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos'
 		}
 	}
 
+	function notifyMoment(id: string, action: 'created' | 'responded') {
+		void $fetch('/api/send-notification', { method: 'POST', body: { momentId: id, momentAction: action } })
+			.catch((cause) => console.error('Could not send moment notification:', cause))
+	}
+
 	function surprise() {
 		const candidates = items.value.filter((item) => item.id !== highlighted.value)
 		highlighted.value = candidates[Math.floor(Math.random() * candidates.length)]?.id ?? items.value[0]?.id ?? null
 	}
 
-	watch(userId, () => {
+	watch([userId, focusedId], () => {
 		items.value = []
 		hasMore.value = false
-		highlighted.value = null
-		composing.value = false
+		highlighted.value = focusedId.value
+		if (focusedId.value) composing.value = false
 		Object.assign(draft, { title: '', detail: '', unlockAt: '' })
 		void load()
 	}, { immediate: true })
