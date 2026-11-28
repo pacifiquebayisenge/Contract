@@ -71,9 +71,11 @@ const momentOptions = [
 	{ kind: 'photos', label: 'Two perspectives', icon: CameraIcon },
 ]
 
+const momentRoutes: Record<string, string> = {"letter":"open-later","joke":"inside-jokes","mission":"secret-missions","photos":"two-perspectives"}
+
 function openMoment(kind: string) {
 	close()
-	return navigateTo({ path: '/moments', query: { kind } })
+	return navigateTo('/moments/' + momentRoutes[kind])
 }
 
 const showNewContractModal = ref(false)
