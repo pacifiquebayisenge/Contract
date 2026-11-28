@@ -29,6 +29,10 @@
 					<span class="creation-icon"><GiftIcon aria-hidden="true" /></span>
 					<span>Gift</span>
 				</button>
+				<button v-for="option in momentOptions" :key="option.kind" class="creation-action" :class="option.kind" type="button" @click="openMoment(option.kind)">
+					<span class="creation-icon"><component :is="option.icon" aria-hidden="true" /></span>
+					<span>{{ option.label }}</span>
+				</button>
 			</div>
 		</section>
 	</n-modal>
@@ -38,6 +42,7 @@
 </template>
 
 <script lang="ts" setup>
+import { BookOpenIcon, CameraIcon, EnvelopeIcon, KeyIcon } from '@heroicons/vue/24/outline'
 import { ref } from 'vue'
 import {
 	BuildingStorefrontIcon,
@@ -58,6 +63,18 @@ const props = defineProps({
 const emit = defineEmits(['update:show'])
 
 const userStore = useUserStore()
+
+const momentOptions = [
+	{ kind: 'letter', label: 'Open later', icon: EnvelopeIcon },
+	{ kind: 'joke', label: 'Inside jokes', icon: BookOpenIcon },
+	{ kind: 'mission', label: 'Secret mission', icon: KeyIcon },
+	{ kind: 'photos', label: 'Two perspectives', icon: CameraIcon },
+]
+
+function openMoment(kind: string) {
+	close()
+	return navigateTo({ path: '/moments', query: { kind } })
+}
 
 const showNewContractModal = ref(false)
 const showShopItem = ref(false)
@@ -168,4 +185,8 @@ function close() {
 @media (prefers-reduced-motion: reduce) {
 	.creation-action { transition: none; }
 }
+.letter { --action-fill: #fce9e2; --action-edge: #ebc0af; --action-ink: #8b4a37; }
+.joke { --action-fill: #e7f3df; --action-edge: #bed8af; --action-ink: #42613a; }
+.mission { --action-fill: #edeafb; --action-edge: #c7bee8; --action-ink: #534280; }
+.photos { --action-fill: #dff4f0; --action-edge: #add7cd; --action-ink: #285f55; }
 </style>
