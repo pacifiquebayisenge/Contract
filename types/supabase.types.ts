@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      shop_expiry_notifications: {
+        Row: { id: string; item_id: string; recipient: string; recipient_role: "buyer" | "performer"; title: string; amount: number; created_at: string; sent_at: string | null }
+        Insert: never
+        Update: { sent_at: string | null }
+        Relationships: []
+      }
       shop_items: {
         Row: {
           id: string

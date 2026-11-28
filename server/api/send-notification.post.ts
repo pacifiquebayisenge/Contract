@@ -167,25 +167,32 @@ export default defineEventHandler(async (event) => {
 	} else if (body.shopItemId !== undefined) {
 		const { shopItemId, shopAction } = body
 		if (typeof shopItemId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(shopItemId) ||
-			(shopAction !== 'published' && shopAction !== 'purchased')) {
+			!['published', 'purchased', 'priced', 'completed'].includes(shopAction)) {
 			throw createError({ statusCode: 400, statusMessage: 'Invalid Shop activity' })
 		}
 		const { data: item, error } = await client
 			.from('shop_items')
-			.select('id, title, creator_id, partner_id, accepted_by, accepted_at, status')
+			.select('id, title, creator_id, partner_id, accepted_by, accepted_at, status, kind, price, source_item_id')
 			.eq('id', shopItemId)
 			.maybeSingle()
 
 		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not load Shop item' })
 		const published = shopAction === 'published'
-		const actor = published ? item?.creator_id : item?.accepted_by
-		if (!item || actor !== currentUserId || (published ? item.status === 'withdrawn' : !item.accepted_at)) {
+		const priced = shopAction === 'priced'
+		const completed = shopAction === 'completed'
+		const actor = published ? item?.creator_id : priced ? item?.partner_id : completed && item
+			? (item.kind === 'offer' ? item.partner_id : item.creator_id)
+			: item?.accepted_by
+		const valid = item && (published ? item.status !== 'withdrawn' && !item.source_item_id
+			: priced ? item.status === 'open' && !item.source_item_id && (item.price ?? 0) > 0
+			: completed ? item.status === 'completed' : !!item.accepted_at)
+		if (!item || !valid || actor !== currentUserId) {
 			throw createError({ statusCode: 404, statusMessage: 'Shop activity not found' })
 		}
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id
 		notification = {
-			title: published ? 'Shop item waiting for a price' : 'Shop purchase 🛍️',
-			body: published ? `Set a price for “${item.title}”` : `“${item.title}” was purchased`,
+			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 🛍️',
+			body: published ? `Set a price for “${item.title}”` : priced ? `“${item.title}” is now available for ${item.price} credits.` : completed ? `“${item.title}” was marked as done.` : `“${item.title}” was purchased`,
 			shopItemId: item.id,
 			shopAction,
 		}

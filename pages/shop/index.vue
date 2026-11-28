@@ -343,6 +343,7 @@ async function setPrice(item: Item, event: Event) {
 	try {
 		const { error: failure } = await supabase.rpc('set_shop_price', { p_item_id: item.id, p_price: price })
 		if (failure) throw failure
+		notifyShop(item.id, 'priced')
 		view.value = 'open'
 		confirming.value = null
 		await loadShop()
@@ -424,6 +425,11 @@ function shopActionError(cause: unknown) {
 	return 'Could not update this item. See the browser console for the database error.'
 }
 
+function notifyShop(itemId: string, action: 'priced' | 'completed') {
+	void $fetch('/api/send-notification', { method: 'POST', body: { shopItemId: itemId, shopAction: action } })
+		.catch((cause) => console.error('Could not send Shop notification:', cause))
+}
+
 async function applyAction(item: Item, action: Action) {
 	if (busy.value) return
 
@@ -441,6 +447,7 @@ async function applyAction(item: Item, action: Action) {
 			deletingItem.value = null
 			shopRevision.value++
 		}
+		if (action === 'complete') notifyShop(item.id, 'completed')
 		if (action === 'propose' || buying) {
 			// A notification failure must not undo or resubmit the saved proposal.
 			void $fetch('/api/send-notification', {
