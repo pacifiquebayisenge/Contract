@@ -53,7 +53,7 @@
 							@click="confirming = confirming === item.id ? null : item.id"
 						>
 							<span class="shop-title-row">
-								<strong class="shop-item-title">{{ item.title }}</strong>
+								<strong class="shop-item-title">{{ capitalizeFirstLetter(item.title) }}</strong>
 								<strong v-if="hasPrice(item)" class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
 									{{ formatAmount(item.price) }}
 								</strong>
@@ -61,12 +61,12 @@
 						</button>
 						<n-collapse-transition :show="confirming === item.id">
 							<div class="shop-expanded">
-								<p class="shop-description">{{ item.description }}</p>
+								<p class="shop-description">{{ capitalizeFirstLetter(item.description) }}</p>
 								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation shop-price-form" @submit.prevent="setPrice(item, $event)">
 									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
 									<button type="submit" class="button-3D shop-button shop-pricing" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
 								</form>
-								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for your partner to set a price</p>
+								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for {{ partnerName }} to set a price</p>
 								
 								<div v-if="item.status === 'open' && item.creator_id === userId" class="shop-owner-actions">
 									<button type="button" class="button-3D shop-button shop-refresh" aria-label="Edit item" :disabled="busy" @click="openEdit(item)">
@@ -123,7 +123,7 @@
 									<template v-else>{{ item.kind === 'request' ? 'Accept request' : 'Buy' }}</template>
 								</button>
 								<div v-if="item.status === 'proposed' && hasPrice(item)" class="shop-confirmation">
-									<p>{{ item.creator_id === userId ? `Your partner offered to do it. Accept for ${item.price} credits?` : 'Waiting for your partner to confirm.' }}</p>
+									<p>{{ item.creator_id === userId ? `${partnerName} offered to do it. Accept for ${item.price} credits?` : `Waiting for ${partnerName} to confirm.` }}</p>
 									<button v-if="item.creator_id === userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || !!purchaseTimer(item.id, item.creator_id)" @click="applyAction(item, 'approve')"><template v-if="purchaseTimer(item.id, item.creator_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.creator_id) }}</template><template v-else>Accept and pay</template></button>
 									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="applyAction(item, 'decline')">{{ item.creator_id === userId ? 'Decline' : 'Cancel proposal' }}</button>
 								</div>
@@ -160,7 +160,7 @@
 								Are you sure you want to delete
 								shop item {{ deletingItemNumber }} ???
 							</p>
-							<p>{{ deletingItem?.title }}</p>
+							<p>{{ capitalizeFirstLetter(deletingItem?.title ?? '') }}</p>
 						</div>
 						<p v-if="error" role="alert">{{ error }}</p>
 						<button type="button" class="button-3D button-3D-colorful-error" :disabled="busy" @click="confirmDelete">
@@ -198,6 +198,8 @@ const creditStore = useCreditStore()
 const countupOptions = { useEasing: true, useGrouping: true, duration: 2, separator: ' ', decimal: '.' }
 const amountFormatter = new Intl.NumberFormat('en-US')
 const formatAmount = (amount: number) => amountFormatter.format(amount).replace(/,/g, ' ')
+const partnerName = computed(() => userStore.partnerProfile?.firstname?.trim() || 'your partner')
+
 const userId = computed(() => user.value?.sub)
 const balance = computed(() => userStore.profile?.credit ?? null)
 const items = ref<Item[]>([])
@@ -313,7 +315,7 @@ const sections = computed(() => {
 	if (view.value !== 'accepted') return [{ title: view.value === 'pricing' ? 'Waiting for price' : '', cards: visibleItems.value }]
 	return [
 		{ title: 'To do for you', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
-		{ title: 'Waiting for your partner', cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
+		{ title: `Waiting for ${partnerName.value}`, cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
 	].filter(({ cards }) => cards.length)
 })
 
@@ -361,8 +363,12 @@ const emptyMessages: Record<ShopView, string> = {
 	completed: 'Nothing completed yet.',
 }
 
+function capitalizeFirstLetter(text: string) {
+	return text.replace(/\p{L}/u, (letter) => letter.toLocaleUpperCase())
+}
+
 function personName(id: string) {
-	return id === userId.value ? 'you' : userStore.getFullNameById(id)
+	return id === userId.value ? 'you' : userStore.getProfileById(id)?.firstname?.trim() || 'Partner'
 }
 
 function performer(item: Item) {
