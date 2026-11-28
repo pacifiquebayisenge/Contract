@@ -27,7 +27,7 @@
 			</button>
 		</div>
 
-		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-owed shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="view = 'pricing'">
+		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-owed shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="openPricing">
 			Waiting for price ({{ pendingPriceCount }})
 		</button>
 
@@ -39,7 +39,7 @@
 			</div>
 			<p v-if="!loading && !loadFailed && !visibleItems.length">{{ emptyMessages[view] }}</p>
 			<template v-for="section in sections" :key="section.title">
-			<h2 v-if="section.title">{{ section.title }}</h2>
+			<h2 v-if="section.title" :class="{ 'shop-pricing-spacer': view === 'pricing' }" :aria-hidden="view === 'pricing' || undefined">{{ section.title }}</h2>
 			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :id="`shop-item-${item.id}`" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
 				<span v-if="count > 1" class="shop-item-count" :aria-label="`${count} purchases`">{{ count }}</span>
 				<div class="shop-card-layout">
@@ -62,9 +62,9 @@
 						<n-collapse-transition :show="confirming === item.id">
 							<div class="shop-expanded">
 								<p class="shop-description">{{ item.description }}</p>
-								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation" @submit.prevent="setPrice(item, $event)">
+								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation shop-price-form" @submit.prevent="setPrice(item, $event)">
 									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
-									<button type="submit" class="button-3D shop-button shop-owed" :disabled="busy">Set price</button>
+									<button type="submit" class="button-3D shop-button shop-owed" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
 								</form>
 								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for your partner to set a price</p>
 								
@@ -271,6 +271,12 @@ function hasPrice(item: Item): item is Item & { price: number } {
 
 const pendingPrices = computed(() => items.value.filter((item) => item.status === 'open' && !hasPrice(item)))
 const pendingPriceCount = computed(() => pendingPrices.value.length)
+
+function openPricing() {
+	view.value = 'pricing'
+	const [item] = pendingPrices.value
+	if (pendingPriceCount.value === 1 && item) confirming.value = item.id
+}
 
 const visibleItems = computed(() => {
 	const visible = view.value === 'pricing'
@@ -746,6 +752,29 @@ watch([userId, shopRevision, focusedItemId], async () => {
 @media (max-width: 34rem) {
 	.shop-tabs .shop-button { flex-direction: column; gap: 0.25rem; padding-inline: 0.2rem; }
 }
+.shop-pricing-spacer {
+	visibility: hidden;
+}
+
+.shop-expanded .shop-price-form {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.shop-price-form label {
+	display: grid;
+	gap: 0.35rem;
+	font-weight: 600;
+}
+
+.shop-price-form input {
+	width: 100%;
+	padding: 0.65rem 0.8rem;
+	border: 1px solid #dfd5ec;
+	border-radius: 0.65rem;
+	background: #f5f0fa;
+}
+
 .shop-pricing-tab {
 	align-self: flex-start;
 	margin-bottom: 0.75rem;
