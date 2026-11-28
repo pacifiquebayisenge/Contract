@@ -36,7 +36,7 @@
 			<p v-if="!loading && !loadFailed && !visibleItems.length">{{ emptyMessages[view] }}</p>
 			<template v-for="section in sections" :key="section.title">
 			<h2 v-if="section.title">{{ section.title }}</h2>
-			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
+			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :id="`shop-item-${item.id}`" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
 				<span v-if="count > 1" class="shop-item-count" :aria-label="`${count} purchases`">{{ count }}</span>
 				<div class="shop-card-layout">
 					<span class="shop-card-index" aria-hidden="true">{{ index + 1 }}</span>
@@ -496,6 +496,10 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	if (item) confirming.value = item.id
 	if (item?.status === 'accepted' || item?.status === 'completed') view.value = item.status
 	else view.value = 'open'
+	await nextTick()
+	if (item && focusedItemId.value === id) {
+		document.getElementById(`shop-item-${id}`)?.scrollIntoView({ block: 'nearest' })
+	}
 }, { immediate: true })
 </script>
 
