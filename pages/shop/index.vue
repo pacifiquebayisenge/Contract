@@ -89,7 +89,10 @@
 									<div v-for="(purchase, taskIndex) in purchases" :key="purchase.id" class="shop-scheduled-task">
 										<p v-if="count > 1"><strong>Task {{ taskIndex + 1 }}</strong></p>
 										<p>To be done by {{ personName(performer(purchase)) }}</p>
-										<p v-if="purchase.due_at">Due {{ formatDueDate(purchase.due_at) }}</p>
+										<p v-if="purchase.due_at" class="shop-deadline">
+											<span>Deadline:</span>
+											<time :datetime="purchase.due_at" role="timer">{{ deadlineCountdown(purchase.due_at) }}</time>
+										</p>
 										<button v-if="performer(purchase) !== userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || pingCoolingDown(purchase)" @click="pingPartner(purchase)">
 											{{ pingCoolingDown(purchase) ? 'Reminder sent' : 'Remind partner' }}
 										</button>
@@ -307,8 +310,14 @@ const sections = computed(() => {
 	].filter(({ cards }) => cards.length)
 })
 
-const dueDateFormatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Brussels' })
-const formatDueDate = (date: string) => dueDateFormatter.format(new Date(date))
+function deadlineCountdown(date: string) {
+	const seconds = Math.max(0, Math.ceil((Date.parse(date) - now.value) / 1000))
+	const days = Math.floor(seconds / 86_400)
+	const hours = Math.floor(seconds / 3_600) % 24
+	const minutes = Math.floor(seconds / 60) % 60
+	const pad = (value: number) => String(value).padStart(2, '0')
+	return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds % 60)}s`
+}
 
 function pingCoolingDown(item: Item) {
 	return !!item.last_ping_at && Date.parse(item.last_ping_at) + 86_400_000 > now.value
@@ -749,6 +758,24 @@ watch([userId, shopRevision, focusedItemId], async () => {
 .shop-pricing-tab {
 	align-self: flex-start;
 	margin-bottom: 0.75rem;
+}
+.shop-deadline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.35rem 0.6rem;
+	color: #555168;
+	font-weight: 600;
+}
+
+.shop-deadline time {
+	padding: 0.2rem 0.55rem;
+	border-radius: 0.5rem;
+	background: #eae5f2;
+	color: #463959;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 </style>
 
