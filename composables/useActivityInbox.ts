@@ -6,7 +6,7 @@ type Reward = Database['public']['Tables']['credit_increases']['Row']
 type ShopItem = Database['public']['Tables']['shop_items']['Row']
 export type Activity = {
 	id: string
-	kind: 'violation' | 'reward' | 'contract' | 'shop' | 'shop-publication' | 'shop-expired'
+	kind: 'violation' | 'reward' | 'contract' | 'shop' | 'shop-publication' | 'shop-expired' | 'shop-cancelled'
 	title: string
 	amount: number | null
 	actorId: string
@@ -103,13 +103,14 @@ export function useActivityInbox(
 	function shopExpiration(item: ShopItem, userId: string): Activity {
 		const payer = item.kind === 'offer' ? item.partner_id : item.creator_id
 		const refunded = payer === userId
+		const cancelled = item.status === 'cancelled'
 		return {
 			id: item.id,
-			kind: 'shop-expired',
-			title: `Shop expired · ${item.title} · ${refunded ? 'Refunded' : 'Deadline missed'}`,
-			amount: refunded ? item.price : -5000,
+			kind: cancelled ? 'shop-cancelled' : 'shop-expired',
+			title: `Shop ${cancelled ? 'cancelled' : 'expired'} · ${item.title}${refunded ? ' · Refunded' : cancelled ? '' : ' · Deadline missed'}`,
+			amount: refunded ? item.price : cancelled ? null : -5000,
 			actorId: '',
-			createdAt: item.expired_at,
+			createdAt: item.cancelled_at ?? item.expired_at,
 		}
 	}
 
@@ -141,7 +142,7 @@ export function useActivityInbox(
 		}
 
 		try {
-			const [violations, rewards, contracts, purchases, publications, expirations] = await Promise.all([
+			const [violations, rewards, contracts, purchases, publications, expirations, cancellations] = await Promise.all([
 				eventQuery(userId, 'violation').order('created_at', { ascending: false, nullsFirst: false }).limit(25),
 				rewardQuery(userId).order('created_at', { ascending: false }).limit(25),
 				eventQuery(userId, 'streak_use').order('created_at', { ascending: false, nullsFirst: false }).limit(25),
@@ -149,6 +150,7 @@ export function useActivityInbox(
 					.order('accepted_at', { ascending: false }).limit(25),
 				supabase.from('shop_items').select('*').is('source_item_id', null).neq('status', 'withdrawn').order('created_at', { ascending: false }).limit(25),
 				supabase.from('shop_items').select('*').eq('status', 'expired').order('expired_at', { ascending: false }).limit(25),
+				supabase.from('shop_items').select('*').eq('status', 'cancelled').order('cancelled_at', { ascending: false }).limit(25),
 			])
 			if (violations.error) throw violations.error
 			if (rewards.error) throw rewards.error
@@ -156,6 +158,7 @@ export function useActivityInbox(
 			if (purchases.error) throw purchases.error
 			if (publications.error) throw publications.error
 			if (expirations.error) throw expirations.error
+			if (cancellations.error) throw cancellations.error
 
 			const recent = [
 				...(violations.data ?? []).map(violationActivity),
@@ -164,6 +167,7 @@ export function useActivityInbox(
 				...(purchases.data ?? []).map((item) => shopActivity(item, userId)),
 				...(publications.data ?? []).map(shopPublication),
 				...(expirations.data ?? []).map((item) => shopExpiration(item, userId)),
+				...(cancellations.data ?? []).map((item) => shopExpiration(item, userId)),
 			].sort((a, b) => {
 				const timestamp = (value: string | null) => value ? Date.parse(value) : 0
 				return timestamp(b.createdAt) - timestamp(a.createdAt)

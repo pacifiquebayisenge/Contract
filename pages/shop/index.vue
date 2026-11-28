@@ -152,6 +152,7 @@
 								shop item {{ deletingItemNumber }} ???
 							</p>
 							<p>{{ capitalizeFirstLetter(deletingItem?.title ?? '') }}</p>
+							<p>Pending purchases will be cancelled and refunded.</p>
 						</div>
 						<p v-if="error" role="alert">{{ error }}</p>
 						<button type="button" class="button-3D button-3D-colorful-error" :disabled="busy" @click="confirmDelete">

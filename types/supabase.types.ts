@@ -29,7 +29,7 @@ export type Database = {
           title: string
           description: string
           price: number | null
-          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn" | "expired"
+          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn" | "expired" | "cancelled"
           created_at: string
           accepted_at: string | null
           accepted_by: string | null
@@ -37,6 +37,7 @@ export type Database = {
           scheduled_on: string | null
           due_at: string | null
           expired_at: string | null
+          cancelled_at: string | null
           last_ping_at: string | null
           last_reminder_at: string | null
         }
