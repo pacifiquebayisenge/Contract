@@ -27,6 +27,10 @@
 			</button>
 		</div>
 
+		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-owed shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="view = 'pricing'">
+			Waiting for price ({{ pendingPriceCount }})
+		</button>
+
 		<div ref="shopList" class="shop-list">
 			<p v-if="loading" role="status">Loading Shop…</p>
 			<div v-if="error && !deletingItem" role="alert">
@@ -50,7 +54,7 @@
 						>
 							<span class="shop-title-row">
 								<strong class="shop-item-title">{{ item.title }}</strong>
-								<strong v-if="item.price !== null" class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
+								<strong v-if="hasPrice(item)" class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
 									{{ formatAmount(item.price) }}
 								</strong>
 							</span>
@@ -58,11 +62,11 @@
 						<n-collapse-transition :show="confirming === item.id">
 							<div class="shop-expanded">
 								<p class="shop-description">{{ item.description }}</p>
-								<form v-if="item.status === 'open' && item.partner_id === userId" class="shop-confirmation" @submit.prevent="setPrice(item, $event)">
-									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="item.price ?? ''" /></label>
+								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation" @submit.prevent="setPrice(item, $event)">
+									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
 									<button type="submit" class="button-3D shop-button shop-owed" :disabled="busy">Set price</button>
 								</form>
-								<p v-if="item.price === null && item.creator_id === userId">Waiting for your partner to set a price</p>
+								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for your partner to set a price</p>
 								
 								<div v-if="item.status === 'open' && item.creator_id === userId" class="shop-owner-actions">
 									<button type="button" class="button-3D shop-button shop-refresh" aria-label="Edit item" :disabled="busy" @click="openEdit(item)">
@@ -73,7 +77,7 @@
 									</button>
 								</div>
 								<button
-									v-if="item.status === 'open' && item.creator_id === userId && item.price !== null"
+									v-if="item.status === 'open' && item.creator_id === userId && hasPrice(item)"
 									type="button"
 									class="button-3D shop-button shop-buy"
 									:disabled="busy || !!purchaseTimer(item.id, item.creator_id)"
@@ -106,7 +110,7 @@
 										</button>
 									</div>
 								</div>
-								<div v-if="item.status === 'open' && item.partner_id === userId && item.price !== null && confirming === item.id" class="shop-confirmation">
+								<div v-if="item.status === 'open' && item.partner_id === userId && hasPrice(item) && confirming === item.id" class="shop-confirmation">
 									<p v-if="item.kind === 'undecided'">Choose who will do it. The other person pays {{ item.price }} credits.</p>
 									<p v-else>{{ item.kind === 'offer' ? 'You' : 'Your partner' }} will spend {{ item.price }} credits.</p>
 									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="confirming = null">Cancel</button>
@@ -115,7 +119,7 @@
 									</button>
 									<button v-if="item.kind === 'undecided'" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(item, 'propose')">I can do it</button>
 								</div>
-								<div v-if="item.status === 'proposed'" class="shop-confirmation">
+								<div v-if="item.status === 'proposed' && hasPrice(item)" class="shop-confirmation">
 									<p>{{ item.creator_id === userId ? `Your partner offered to do it. Accept for ${item.price} credits?` : 'Waiting for your partner to confirm.' }}</p>
 									<button v-if="item.creator_id === userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || !!purchaseTimer(item.id, item.creator_id)" @click="applyAction(item, 'approve')"><template v-if="purchaseTimer(item.id, item.creator_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.creator_id) }}</template><template v-else>Accept and pay</template></button>
 									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="applyAction(item, 'decline')">{{ item.creator_id === userId ? 'Decline' : 'Cancel proposal' }}</button>
@@ -176,7 +180,7 @@ import { useUserStore } from '~/stores/user'
 import { formatTimeAgo } from '~/utils/formatDate'
 
 type Item = Database['public']['Tables']['shop_items']['Row']
-type ShopView = 'open' | 'accepted' | 'completed'
+type ShopView = 'open' | 'accepted' | 'completed' | 'pricing'
 type Action = Database['public']['Functions']['apply_shop_action']['Args']['p_action']
 
 const supabase = useSupabaseClient<Database>()
@@ -261,13 +265,22 @@ const tasksForYou = computed(() =>
 	items.value.filter((item) => item.status === 'accepted' && performer(item) === userId.value).length,
 )
 
+function hasPrice(item: Item): item is Item & { price: number } {
+	return item.price !== null && item.price > 0
+}
+
+const pendingPrices = computed(() => items.value.filter((item) => item.status === 'open' && !hasPrice(item)))
+const pendingPriceCount = computed(() => pendingPrices.value.length)
+
 const visibleItems = computed(() => {
-	const visible = items.value.filter((item) =>
-		item.status === view.value || (view.value === 'open' && item.status === 'proposed'),
-	)
+	const visible = view.value === 'pricing'
+		? pendingPrices.value
+		: items.value.filter((item) => view.value === 'open'
+			? hasPrice(item) && (item.status === 'open' || item.status === 'proposed')
+			: item.status === view.value)
 	const groups = new Map<string, { item: Item; count: number; purchases: Item[] }>()
 	for (const item of visible) {
-		const key = view.value === 'open' ? item.id : `${item.source_item_id ?? item.id}:${performer(item)}`
+		const key = (view.value === 'open' || view.value === 'pricing') ? item.id : `${item.source_item_id ?? item.id}:${performer(item)}`
 		const group = groups.get(key)
 		if (!group) {
 			groups.set(key, { item, count: 1, purchases: [item] })
@@ -288,13 +301,7 @@ const visibleItems = computed(() => {
 	return focused ? [focused, ...cards.filter((card) => card !== focused)] : cards
 })
 const sections = computed(() => {
-	if (view.value === 'open') {
-		return [
-			{ title: '', cards: visibleItems.value.filter(({ item }) => item.price !== null) },
-			{ title: 'Waiting for price', cards: visibleItems.value.filter(({ item }) => item.price === null) },
-		].filter(({ cards }) => cards.length)
-	}
-	if (view.value === 'completed') return [{ title: '', cards: visibleItems.value }]
+	if (view.value !== 'accepted') return [{ title: view.value === 'pricing' ? 'Waiting for price' : '', cards: visibleItems.value }]
 	return [
 		{ title: 'To do for you', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
 		{ title: 'Waiting for your partner', cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
@@ -328,6 +335,8 @@ async function setPrice(item: Item, event: Event) {
 	try {
 		const { error: failure } = await supabase.rpc('set_shop_price', { p_item_id: item.id, p_price: price })
 		if (failure) throw failure
+		view.value = 'open'
+		confirming.value = null
 		await loadShop()
 	} catch {
 		error.value = 'Could not save the price.'
@@ -338,6 +347,7 @@ async function setPrice(item: Item, event: Event) {
 
 const emptyMessages: Record<ShopView, string> = {
 	open: 'Nothing in the Shop yet.',
+	pricing: 'No items are waiting for a price.',
 	accepted: 'Nothing owed yet.',
 	completed: 'Nothing completed yet.',
 }
@@ -486,6 +496,7 @@ onMounted(() => {
 
 watch(() => route.query.view, (requested) => {
 	if (requested === 'owed') view.value = 'accepted'
+	if (requested === 'pricing') view.value = 'pricing'
 }, { immediate: true })
 
 watch([userId, shopRevision, focusedItemId], async () => {
@@ -495,7 +506,7 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	const item = items.value.find((entry) => entry.id === id)
 	if (item) confirming.value = item.id
 	if (item?.status === 'accepted' || item?.status === 'completed') view.value = item.status
-	else view.value = 'open'
+	else view.value = item?.status === 'open' && !hasPrice(item) ? 'pricing' : 'open'
 	await nextTick()
 	if (item && focusedItemId.value === id) {
 		document.getElementById(`shop-item-${id}`)?.scrollIntoView({ block: 'nearest' })
@@ -734,6 +745,10 @@ watch([userId, shopRevision, focusedItemId], async () => {
 
 @media (max-width: 34rem) {
 	.shop-tabs .shop-button { flex-direction: column; gap: 0.25rem; padding-inline: 0.2rem; }
+}
+.shop-pricing-tab {
+	align-self: flex-start;
+	margin-bottom: 0.75rem;
 }
 </style>
 
