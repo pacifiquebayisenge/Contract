@@ -34,7 +34,9 @@
 				<button v-if="loadFailed" type="button" class="button-3D shop-button shop-refresh" @click="loadShop">Try again</button>
 			</div>
 			<p v-if="!loading && !loadFailed && !visibleItems.length">{{ emptyMessages[view] }}</p>
-			<n-card v-for="({ item, count, purchases }, index) in visibleItems" :key="item.id" class="shop-item app-surface-card animate-item" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
+			<template v-for="section in sections" :key="section.title">
+			<h2 v-if="section.title">{{ section.title }}</h2>
+			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
 				<span v-if="count > 1" class="shop-item-count" :aria-label="`${count} purchases`">{{ count }}</span>
 				<div class="shop-card-layout">
 					<span class="shop-card-index" aria-hidden="true">{{ index + 1 }}</span>
@@ -48,7 +50,7 @@
 						>
 							<span class="shop-title-row">
 								<strong class="shop-item-title">{{ item.title }}</strong>
-								<strong class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
+								<strong v-if="item.price !== null" class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
 									{{ formatAmount(item.price) }}
 								</strong>
 							</span>
@@ -56,6 +58,12 @@
 						<n-collapse-transition :show="confirming === item.id">
 							<div class="shop-expanded">
 								<p class="shop-description">{{ item.description }}</p>
+								<form v-if="item.status === 'open' && item.partner_id === userId" class="shop-confirmation" @submit.prevent="setPrice(item, $event)">
+									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="item.price ?? ''" /></label>
+									<button type="submit" class="button-3D shop-button shop-owed" :disabled="busy">Set price</button>
+								</form>
+								<p v-if="item.price === null && item.creator_id === userId">Waiting for your partner to set a price</p>
+								
 								<div v-if="item.status === 'open' && item.creator_id === userId" class="shop-owner-actions">
 									<button type="button" class="button-3D shop-button shop-refresh" aria-label="Edit item" :disabled="busy" @click="openEdit(item)">
 										<PencilSquareIcon aria-hidden="true" />
@@ -65,7 +73,7 @@
 									</button>
 								</div>
 								<button
-									v-if="item.status === 'open' && item.creator_id === userId"
+									v-if="item.status === 'open' && item.creator_id === userId && item.price !== null"
 									type="button"
 									class="button-3D shop-button shop-buy"
 									:disabled="busy || !!purchaseTimer(item.id, item.creator_id)"
@@ -77,6 +85,10 @@
 									<div v-for="(purchase, taskIndex) in purchases" :key="purchase.id" class="shop-scheduled-task">
 										<p v-if="count > 1"><strong>Task {{ taskIndex + 1 }}</strong></p>
 										<p>To be done by {{ personName(performer(purchase)) }}</p>
+										<p v-if="purchase.due_at">Due {{ formatDueDate(purchase.due_at) }}</p>
+										<button v-if="performer(purchase) !== userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || pingCoolingDown(purchase)" @click="pingPartner(purchase)">
+											{{ pingCoolingDown(purchase) ? 'Reminder sent' : 'Remind partner' }}
+										</button>
 										<label>
 											<span>Planned date (optional)</span>
 											<input
@@ -94,7 +106,7 @@
 										</button>
 									</div>
 								</div>
-								<div v-if="item.status === 'open' && item.partner_id === userId && confirming === item.id" class="shop-confirmation">
+								<div v-if="item.status === 'open' && item.partner_id === userId && item.price !== null && confirming === item.id" class="shop-confirmation">
 									<p v-if="item.kind === 'undecided'">Choose who will do it. The other person pays {{ item.price }} credits.</p>
 									<p v-else>{{ item.kind === 'offer' ? 'You' : 'Your partner' }} will spend {{ item.price }} credits.</p>
 									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="confirming = null">Cancel</button>
@@ -119,6 +131,7 @@
 					</div>
 				</div>
 			</n-card>
+			</template>
 		</div>
 		<ShopItemModal v-model:show="showEdit" :item="editingItem" />
 		<n-modal
@@ -254,7 +267,7 @@ const visibleItems = computed(() => {
 	)
 	const groups = new Map<string, { item: Item; count: number; purchases: Item[] }>()
 	for (const item of visible) {
-		const key = view.value === 'open' ? item.id : item.source_item_id ?? item.id
+		const key = view.value === 'open' ? item.id : `${item.source_item_id ?? item.id}:${performer(item)}`
 		const group = groups.get(key)
 		if (!group) {
 			groups.set(key, { item, count: 1, purchases: [item] })
@@ -274,6 +287,55 @@ const visibleItems = computed(() => {
 	const focused = cards.find(({ item }) => item.id === focusedItemId.value)
 	return focused ? [focused, ...cards.filter((card) => card !== focused)] : cards
 })
+const sections = computed(() => {
+	if (view.value === 'open') {
+		return [
+			{ title: '', cards: visibleItems.value.filter(({ item }) => item.price !== null) },
+			{ title: 'Waiting for price', cards: visibleItems.value.filter(({ item }) => item.price === null) },
+		].filter(({ cards }) => cards.length)
+	}
+	if (view.value === 'completed') return [{ title: '', cards: visibleItems.value }]
+	return [
+		{ title: 'To do for you', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
+		{ title: 'Waiting for your partner', cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
+	].filter(({ cards }) => cards.length)
+})
+
+const dueDateFormatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Brussels' })
+const formatDueDate = (date: string) => dueDateFormatter.format(new Date(date))
+
+function pingCoolingDown(item: Item) {
+	return !!item.last_ping_at && Date.parse(item.last_ping_at) + 86_400_000 > now.value
+}
+
+async function pingPartner(item: Item) {
+	busy.value = true
+	error.value = ''
+	try {
+		await $fetch('/api/send-notification', { method: 'POST', body: { shopPingId: item.id } })
+		await loadShop()
+	} catch {
+		error.value = 'Could not send the reminder. You can remind your partner once every 24 hours.'
+	} finally {
+		busy.value = false
+	}
+}
+
+async function setPrice(item: Item, event: Event) {
+	const price = Number(new FormData(event.currentTarget as HTMLFormElement).get('price'))
+	busy.value = true
+	error.value = ''
+	try {
+		const { error: failure } = await supabase.rpc('set_shop_price', { p_item_id: item.id, p_price: price })
+		if (failure) throw failure
+		await loadShop()
+	} catch {
+		error.value = 'Could not save the price.'
+	} finally {
+		busy.value = false
+	}
+}
+
 const emptyMessages: Record<ShopView, string> = {
 	open: 'Nothing in the Shop yet.',
 	accepted: 'Nothing owed yet.',
@@ -421,6 +483,10 @@ onMounted(() => {
 		}
 	}, { immediate: true, flush: 'post' })
 })
+
+watch(() => route.query.view, (requested) => {
+	if (requested === 'owed') view.value = 'accepted'
+}, { immediate: true })
 
 watch([userId, shopRevision, focusedItemId], async () => {
 	const id = focusedItemId.value

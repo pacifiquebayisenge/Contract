@@ -27,7 +27,7 @@
  * 404/410 = expired subscription (cleaned up), 403 = VAPID key mismatch.
  */
 
-import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
+import { serverSupabaseClient, serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import webpush from 'web-push'
 import type { Database } from '~/types/supabase.types'
 
@@ -51,7 +51,21 @@ export default defineEventHandler(async (event) => {
 	}
 	let subscriptions = client.from('push_subscriptions').select('*')
 
-	if (body.violationId !== undefined) {
+	if (body.shopPingId !== undefined) {
+		const id = body.shopPingId
+		if (typeof id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
+			throw createError({ statusCode: 400, statusMessage: 'Invalid purchase ID' })
+		}
+		const viewer = await serverSupabaseClient<Database>(event)
+		const { data: claimed, error: failure } = await viewer.rpc('claim_shop_ping', { p_item_id: id })
+		if (failure || !claimed) throw createError({ statusCode: 409, statusMessage: 'Reminder unavailable' })
+		const { data: purchase } = await client.from('shop_items')
+			.select('title, kind, creator_id, partner_id').eq('id', id).eq('status', 'accepted').maybeSingle()
+		if (!purchase) throw createError({ statusCode: 404, statusMessage: 'Purchase unavailable' })
+		const recipient = purchase.kind === 'offer' ? purchase.creator_id : purchase.partner_id
+		notification = { title: 'Shop reminder', body: `“${purchase.title}” is still owed.`, shopItemId: id, shopAction: 'reminder' }
+		subscriptions = subscriptions.eq('user_id', recipient)
+	} else if (body.violationId !== undefined) {
 		if (typeof body.violationId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.violationId)) {
 			throw createError({ statusCode: 400, statusMessage: 'Invalid violation ID' })
 		}
@@ -141,7 +155,7 @@ export default defineEventHandler(async (event) => {
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id
 		notification = {
 			title: published ? 'New Shop item ✨' : 'Shop purchase 🛍️',
-			body: published ? `Your partner published “${item.title}”` : `“${item.title}” was purchased`,
+			body: published ? `Set a price for “${item.title}”` : `“${item.title}” was purchased`,
 			shopItemId: item.id,
 			shopAction,
 		}

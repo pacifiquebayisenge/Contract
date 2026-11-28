@@ -47,7 +47,7 @@ self.addEventListener('notificationclick', function (event) {
 				: `#/?${activityKind}=${encodeURIComponent(activityId)}`,
 			self.registration.scope,
 		).href
-		: null
+		: event.notification.data?.url ? new URL(event.notification.data.url, self.registration.scope).href : null
 	const urlToOpen = activityUrl || event.notification.data?.url || '/'
 
 	event.waitUntil(

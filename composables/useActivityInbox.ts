@@ -6,7 +6,7 @@ type Reward = Database['public']['Tables']['credit_increases']['Row']
 type ShopItem = Database['public']['Tables']['shop_items']['Row']
 export type Activity = {
 	id: string
-	kind: 'violation' | 'reward' | 'contract' | 'shop' | 'shop-publication'
+	kind: 'violation' | 'reward' | 'contract' | 'shop' | 'shop-publication' | 'shop-expired'
 	title: string
 	amount: number | null
 	actorId: string
@@ -94,9 +94,22 @@ export function useActivityInbox(
 			id: item.id,
 			kind: 'shop',
 			title: `Shop purchase · ${item.title}`,
-			amount: payerId === userId ? -item.price : null,
+			amount: payerId === userId && item.price !== null ? -item.price : null,
 			actorId: payerId,
 			createdAt: item.accepted_at,
+		}
+	}
+
+	function shopExpiration(item: ShopItem, userId: string): Activity {
+		const payer = item.kind === 'offer' ? item.partner_id : item.creator_id
+		const refunded = payer === userId
+		return {
+			id: item.id,
+			kind: 'shop-expired',
+			title: `Shop expired · ${item.title} · ${refunded ? 'Refunded' : 'Deadline missed'}`,
+			amount: refunded ? item.price : -5000,
+			actorId: '',
+			createdAt: item.expired_at,
 		}
 	}
 
@@ -128,19 +141,21 @@ export function useActivityInbox(
 		}
 
 		try {
-			const [violations, rewards, contracts, purchases, publications] = await Promise.all([
+			const [violations, rewards, contracts, purchases, publications, expirations] = await Promise.all([
 				eventQuery(userId, 'violation').order('created_at', { ascending: false, nullsFirst: false }).limit(25),
 				rewardQuery(userId).order('created_at', { ascending: false }).limit(25),
 				eventQuery(userId, 'streak_use').order('created_at', { ascending: false, nullsFirst: false }).limit(25),
 				supabase.from('shop_items').select('*').not('accepted_at', 'is', null)
 					.order('accepted_at', { ascending: false }).limit(25),
 				supabase.from('shop_items').select('*').is('source_item_id', null).order('created_at', { ascending: false }).limit(25),
+				supabase.from('shop_items').select('*').eq('status', 'expired').order('expired_at', { ascending: false }).limit(25),
 			])
 			if (violations.error) throw violations.error
 			if (rewards.error) throw rewards.error
 			if (contracts.error) throw contracts.error
 			if (purchases.error) throw purchases.error
 			if (publications.error) throw publications.error
+			if (expirations.error) throw expirations.error
 
 			const recent = [
 				...(violations.data ?? []).map(violationActivity),
@@ -148,6 +163,7 @@ export function useActivityInbox(
 				...(contracts.data ?? []).map(contractActivity),
 				...(purchases.data ?? []).map((item) => shopActivity(item, userId)),
 				...(publications.data ?? []).map(shopPublication),
+				...(expirations.data ?? []).map((item) => shopExpiration(item, userId)),
 			].sort((a, b) => {
 				const timestamp = (value: string | null) => value ? Date.parse(value) : 0
 				return timestamp(b.createdAt) - timestamp(a.createdAt)

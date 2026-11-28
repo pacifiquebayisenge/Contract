@@ -22,13 +22,17 @@ export type Database = {
           kind: "offer" | "request" | "undecided"
           title: string
           description: string
-          price: number
-          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn"
+          price: number | null
+          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn" | "expired"
           created_at: string
           accepted_at: string | null
           accepted_by: string | null
           source_item_id: string | null
           scheduled_on: string | null
+          due_at: string | null
+          expired_at: string | null
+          last_ping_at: string | null
+          last_reminder_at: string | null
         }
         Insert: {
           creator_id: string
@@ -36,9 +40,8 @@ export type Database = {
           kind?: "offer" | "request" | "undecided"
           title: string
           description: string
-          price: number
         }
-        Update: { title?: string; description?: string; price?: number }
+        Update: { title?: string; description?: string }
         Relationships: []
       }
       contract_rules: {
@@ -264,16 +267,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      set_shop_price: { Args: { p_item_id: string; p_price: number }; Returns: undefined }
+      claim_shop_ping: { Args: { p_item_id: string }; Returns: boolean }
+      process_shop_fulfillment: { Args: Record<PropertyKey, never>; Returns: { recipient: string; pending: number }[] }
       schedule_shop_purchase: {
         Args: { p_item_id: string; p_scheduled_on: string | null }
         Returns: undefined
       }
       purchase_shop_item_at_price: {
-        Args: { p_item_id: string; p_action: string; p_expected_price: number }
+        Args: { p_item_id: string; p_action: string; p_expected_price: number | null }
         Returns: string
       }
       apply_shop_action_at_price: {
-        Args: { p_item_id: string; p_action: string; p_expected_price: number }
+        Args: { p_item_id: string; p_action: string; p_expected_price: number | null }
         Returns: undefined
       }
       apply_shop_action: {

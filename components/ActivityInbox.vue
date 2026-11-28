@@ -26,15 +26,15 @@
 							v-if="item.amount !== null"
 							class="activity-cost"
 							:class="{
-								'activity-reward': item.kind === 'reward',
+								'activity-reward': item.amount > 0,
 								'activity-contract': item.kind === 'contract',
 							}"
 						>
-							{{ item.kind === 'reward' ? `+${item.amount}` : item.amount }}
+							{{ item.amount > 0 ? `+${item.amount}` : item.amount }}
 						</span>
 					</div>
 					<p v-if="item.targetId">Used by {{ userStore.getFullNameById(item.targetId) }}</p>
-					<p>{{ item.kind === 'reward' ? 'Given by' : item.kind === 'shop-publication' ? 'Published by' : item.kind === 'shop' ? 'Purchased by' : 'Reported by' }}
+					<p v-if="item.actorId">{{ item.kind === 'reward' ? 'Given by' : item.kind === 'shop-publication' ? 'Published by' : item.kind === 'shop' ? 'Purchased by' : 'Reported by' }}
 						{{ userStore.getFullNameById(item.actorId) }}</p>
 					<time v-if="item.createdAt" :datetime="item.createdAt">
 						{{ formatDateTime(item.createdAt) }}
