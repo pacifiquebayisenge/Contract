@@ -110,15 +110,18 @@
 										</button>
 									</div>
 								</div>
-								<div v-if="item.status === 'open' && item.partner_id === userId && hasPrice(item) && confirming === item.id" class="shop-confirmation">
-									<p v-if="item.kind === 'undecided'">Choose who will do it. The other person pays {{ item.price }} credits.</p>
-									<p v-else>{{ item.kind === 'offer' ? 'You' : 'Your partner' }} will spend {{ item.price }} credits.</p>
-									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="confirming = null">Cancel</button>
-									<button type="button" class="button-3D shop-button shop-buy" :disabled="busy || !!purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)" @click="applyAction(item, 'accept')">
-										<template v-if="purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id) }}</template><template v-else>{{ item.kind === 'request' ? 'Accept request' : 'Buy' }}</template>
-									</button>
-									<button v-if="item.kind === 'undecided'" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(item, 'propose')">I can do it</button>
-								</div>
+								<button
+									v-if="item.status === 'open' && item.partner_id === userId && hasPrice(item)"
+									type="button"
+									class="button-3D shop-button shop-buy"
+									:disabled="busy || !!purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)"
+									@click="applyAction(item, 'accept')"
+								>
+									<template v-if="purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)">
+										<ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id) }}
+									</template>
+									<template v-else>{{ item.kind === 'request' ? 'Accept request' : 'Buy' }}</template>
+								</button>
 								<div v-if="item.status === 'proposed' && hasPrice(item)" class="shop-confirmation">
 									<p>{{ item.creator_id === userId ? `Your partner offered to do it. Accept for ${item.price} credits?` : 'Waiting for your partner to confirm.' }}</p>
 									<button v-if="item.creator_id === userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || !!purchaseTimer(item.id, item.creator_id)" @click="applyAction(item, 'approve')"><template v-if="purchaseTimer(item.id, item.creator_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.creator_id) }}</template><template v-else>Accept and pay</template></button>
