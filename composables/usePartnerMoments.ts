@@ -1,26 +1,20 @@
 import type { Database } from '~/types/supabase.types'
 import { useUserStore } from '~/stores/user'
 
-export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos') {
+export function usePartnerMoments(kind: 'letter' | 'joke' | 'mission' | 'photos', startComposing = false) {
 	type Moment = Database['public']['Functions']['list_partner_moments']['Returns'][number]
 	const client = useSupabaseClient<Database>()
 	const userStore = useUserStore()
 	const user = useSupabaseUser()
 	const route = useRoute()
-	const router = useRouter()
 	const userId = computed(() => user.value?.sub)
 	const items = ref<Moment[]>([])
 	const highlighted = ref<string | null>(null)
-	const focusedId = computed(() => typeof route.query.item === 'string' ? route.query.item : null)
+	const focusedId = computed(() => typeof route.query.momentItem === 'string' ? route.query.momentItem : null)
 	const visibleItems = computed(() => highlighted.value
 		? [...items.value].sort((a, b) => Number(b.id === highlighted.value) - Number(a.id === highlighted.value))
 		: items.value)
-	const composing = ref(false)
-	watch(() => route.query.compose, (value) => {
-		if (value !== '1') return
-		composing.value = true
-		void router.replace({ query: { ...route.query, compose: undefined } })
-	}, { immediate: true })
+	const composing = ref(startComposing)
 	const draft = reactive({ title: '', detail: '', unlockAt: '' })
 	const error = ref('')
 	const loading = ref(false)

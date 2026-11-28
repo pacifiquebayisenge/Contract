@@ -37,13 +37,24 @@
 		</section>
 	</n-modal>
 
+	<n-drawer :show="!!activeMoment" placement="bottom" height="min(72rem, 88dvh)"
+		style="border-radius: 1.75rem 1.75rem 0 0" @update:show="updateMomentDrawer">
+		<n-drawer-content closable :native-scrollbar="false" :title="activeMoment?.label">
+			<component v-if="activeMoment" :is="activeMoment.page" :key="activeMoment.kind" :start-composing="startComposing" />
+		</n-drawer-content>
+	</n-drawer>
+
 	<ShopItemModal v-model:show="showShopItem" />
 	<NewContractModal v-model:show="showNewContractModal" :fullname="userStore.getFullname" />
 </template>
 
 <script lang="ts" setup>
 import { BookOpenIcon, CameraIcon, EnvelopeIcon, KeyIcon } from '@heroicons/vue/24/outline'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import OpenLater from '~/components/moments/OpenLater.vue'
+import InsideJokes from '~/components/moments/InsideJokes.vue'
+import SecretMissions from '~/components/moments/SecretMissions.vue'
+import TwoPerspectives from '~/components/moments/TwoPerspectives.vue'
 import {
 	BuildingStorefrontIcon,
 	DocumentIcon,
@@ -65,18 +76,38 @@ const emit = defineEmits(['update:show'])
 const userStore = useUserStore()
 
 const momentOptions = [
-	{ kind: 'letter', label: 'Open later', icon: EnvelopeIcon },
-	{ kind: 'joke', label: 'Inside jokes', icon: BookOpenIcon },
-	{ kind: 'mission', label: 'Secret mission', icon: KeyIcon },
-	{ kind: 'photos', label: 'Two perspectives', icon: CameraIcon },
+	{ kind: 'letter', label: 'Open later', icon: EnvelopeIcon, page: OpenLater },
+	{ kind: 'joke', label: 'Inside jokes', icon: BookOpenIcon, page: InsideJokes },
+	{ kind: 'mission', label: 'Secret mission', icon: KeyIcon, page: SecretMissions },
+	{ kind: 'photos', label: 'Two perspectives', icon: CameraIcon, page: TwoPerspectives },
 ]
 
-const momentRoutes: Record<string, string> = {"letter":"open-later","joke":"inside-jokes","mission":"secret-missions","photos":"two-perspectives"}
+const route = useRoute()
+const router = useRouter()
+const selectedMoment = ref<string | null>(null)
+const startComposing = ref(false)
+const activeMoment = computed(() => momentOptions.find((option) => option.kind === selectedMoment.value))
 
 function openMoment(kind: string) {
 	close()
-	return navigateTo({ path: '/moments/' + momentRoutes[kind], query: { compose: '1' } })
+	startComposing.value = true
+	selectedMoment.value = kind
 }
+
+function updateMomentDrawer(show: boolean) {
+	if (show) return
+	selectedMoment.value = null
+	if (route.query.moment) {
+		void router.replace({ query: { ...route.query, moment: undefined, momentItem: undefined } })
+	}
+}
+
+watch([() => route.query.moment, () => route.query.momentItem], ([kind]) => {
+	if (typeof kind !== 'string' || !momentOptions.some((option) => option.kind === kind)) return
+	close()
+	startComposing.value = false
+	selectedMoment.value = kind
+}, { immediate: true })
 
 const showNewContractModal = ref(false)
 const showShopItem = ref(false)

@@ -67,17 +67,17 @@ export default defineEventHandler(async (event) => {
 		if (!moment) return { results: [] }
 
 		const options = {
-			letter: { path: 'open-later', title: 'A sealed letter for you', body: 'Tap to see when you can open it.' },
-			joke: { path: 'inside-jokes', title: 'A new inside joke', body: 'Your partner added a memory.' },
-			mission: { path: 'secret-missions', title: 'A secret mission for you', body: 'Read the hint and respond with a photo.' },
-			photos: { path: 'two-perspectives', title: 'Two perspectives', body: 'Your partner shared a new question.' },
+			letter: { title: 'A sealed letter for you', body: 'Tap to see when you can open it.' },
+			joke: { title: 'A new inside joke', body: 'Your partner added a memory.' },
+			mission: { title: 'A secret mission for you', body: 'Read the hint and respond with a photo.' },
+			photos: { title: 'Two perspectives', body: 'Your partner shared a new question.' },
 		} as const
 		const option = options[moment.kind as keyof typeof options]
 		if (!option) throw createError({ statusCode: 404, statusMessage: 'Unknown moment' })
 		notification = {
 			title: momentAction === 'created' ? option.title : moment.kind === 'mission' ? 'Mission response received' : 'Your partner added a photo',
 			body: momentAction === 'created' ? option.body : 'Tap to see the update.',
-			url: `/#/moments/${option.path}?item=${momentId}`,
+			url: `/#/?moment=${moment.kind}&momentItem=${momentId}`,
 			tag: `moment-${momentId}-${momentAction}`,
 		}
 		subscriptions = subscriptions.eq('user_id', moment.recipient)
