@@ -29,16 +29,32 @@
 					<span class="creation-icon"><GiftIcon aria-hidden="true" /></span>
 					<span>Gift</span>
 				</button>
+				<button v-for="option in momentOptions" :key="option.kind" class="creation-action" :class="option.kind" type="button" @click="openMoment(option.kind)">
+					<span class="creation-icon"><component :is="option.icon" aria-hidden="true" /></span>
+					<span>{{ option.label }}</span>
+				</button>
 			</div>
 		</section>
 	</n-modal>
+
+	<n-drawer :show="!!activeMoment" placement="bottom" height="min(72rem, 88dvh)"
+		style="border-radius: 1.75rem 1.75rem 0 0" @update:show="updateMomentDrawer">
+		<n-drawer-content closable :native-scrollbar="false" :title="activeMoment?.label">
+			<component v-if="activeMoment" :is="activeMoment.page" :key="activeMoment.kind" :start-composing="startComposing" />
+		</n-drawer-content>
+	</n-drawer>
 
 	<ShopItemModal v-model:show="showShopItem" />
 	<NewContractModal v-model:show="showNewContractModal" :fullname="userStore.getFullname" />
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { BookOpenIcon, CameraIcon, EnvelopeIcon, KeyIcon } from '@heroicons/vue/24/outline'
+import { computed, ref, watch } from 'vue'
+import OpenLater from '~/components/moments/OpenLater.vue'
+import InsideJokes from '~/components/moments/InsideJokes.vue'
+import SecretMissions from '~/components/moments/SecretMissions.vue'
+import TwoPerspectives from '~/components/moments/TwoPerspectives.vue'
 import {
 	BuildingStorefrontIcon,
 	DocumentIcon,
@@ -58,6 +74,40 @@ const props = defineProps({
 const emit = defineEmits(['update:show'])
 
 const userStore = useUserStore()
+
+const momentOptions = [
+	{ kind: 'letter', label: 'Open later', icon: EnvelopeIcon, page: OpenLater },
+	{ kind: 'joke', label: 'Inside jokes', icon: BookOpenIcon, page: InsideJokes },
+	{ kind: 'mission', label: 'Secret mission', icon: KeyIcon, page: SecretMissions },
+	{ kind: 'photos', label: 'Two perspectives', icon: CameraIcon, page: TwoPerspectives },
+]
+
+const route = useRoute()
+const router = useRouter()
+const selectedMoment = ref<string | null>(null)
+const startComposing = ref(false)
+const activeMoment = computed(() => momentOptions.find((option) => option.kind === selectedMoment.value))
+
+function openMoment(kind: string) {
+	close()
+	startComposing.value = true
+	selectedMoment.value = kind
+}
+
+function updateMomentDrawer(show: boolean) {
+	if (show) return
+	selectedMoment.value = null
+	if (route.query.moment) {
+		void router.replace({ query: { ...route.query, moment: undefined, momentItem: undefined } })
+	}
+}
+
+watch([() => route.query.moment, () => route.query.momentItem], ([kind]) => {
+	if (typeof kind !== 'string' || !momentOptions.some((option) => option.kind === kind)) return
+	close()
+	startComposing.value = false
+	selectedMoment.value = kind
+}, { immediate: true })
 
 const showNewContractModal = ref(false)
 const showShopItem = ref(false)
@@ -168,4 +218,8 @@ function close() {
 @media (prefers-reduced-motion: reduce) {
 	.creation-action { transition: none; }
 }
+.letter { --action-fill: #fce9e2; --action-edge: #ebc0af; --action-ink: #8b4a37; }
+.joke { --action-fill: #e7f3df; --action-edge: #bed8af; --action-ink: #42613a; }
+.mission { --action-fill: #edeafb; --action-edge: #c7bee8; --action-ink: #534280; }
+.photos { --action-fill: #dff4f0; --action-edge: #add7cd; --action-ink: #285f55; }
 </style>

@@ -222,11 +222,15 @@ watch([focusedActivityId, focusedKind], ([id]) => {
 	if (id) showInbox.value = true
 }, { immediate: true })
 
+watch(() => route.query.inbox, (value) => {
+	if (value === '1') showInbox.value = true
+}, { immediate: true })
+
 function updateInbox(show: boolean) {
 	showInbox.value = show
-	if (!show && focusedActivityId.value) {
+	if (!show && (focusedActivityId.value || route.query.inbox === '1')) {
 		// Remove the consumed link so tapping the same notification can open it again.
-		void router.replace({ query: { ...route.query, violation: undefined, reward: undefined, contract: undefined } })
+		void router.replace({ query: { ...route.query, inbox: undefined, violation: undefined, reward: undefined, contract: undefined } })
 	}
 }
 const showSettings = ref(false)

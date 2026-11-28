@@ -35,7 +35,7 @@ self.addEventListener('notificationclick', function (event) {
 
 	event.notification.close()
 
-	const { rewardId, violationId, contractId, shopProposalId, shopItemId } = event.notification.data || {}
+	const { rewardId, violationId, contractId, shopProposalId, shopItemId, shopAction } = event.notification.data || {}
 	const shopId = shopItemId || shopProposalId
 	const activityId = shopId || contractId || rewardId || violationId
 	const activityKind = contractId ? 'contract' : rewardId ? 'reward' : 'violation'
@@ -43,11 +43,11 @@ self.addEventListener('notificationclick', function (event) {
 	const activityUrl = activityId
 		? new URL(
 			shopId
-				? `#/shop?item=${encodeURIComponent(shopId)}`
+				? `#/shop?item=${encodeURIComponent(shopId)}${shopAction === 'published' ? '&view=pricing' : ''}`
 				: `#/?${activityKind}=${encodeURIComponent(activityId)}`,
 			self.registration.scope,
 		).href
-		: null
+		: event.notification.data?.url ? new URL(event.notification.data.url, self.registration.scope).href : null
 	const urlToOpen = activityUrl || event.notification.data?.url || '/'
 
 	event.waitUntil(

@@ -1,0 +1,54 @@
+.moments {
+	height: 100%;
+	max-width: 49rem;
+	margin: auto;
+	padding: 0.5rem 0.35rem 10rem;
+	overflow-y: auto;
+	display: grid;
+	align-content: start;
+	gap: 1rem;
+	color: #453e52;
+}
+.moment-tabs, .moment-header, .moment-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.moment-header { justify-content: space-between; }
+.moment-header h1 { font-size: 1.75rem; font-weight: 800; }
+.moment-tabs a, .moment-action {
+	border-radius: 0.8rem;
+	padding: 0.55rem 0.8rem;
+	background: #efe9f7;
+	color: #574271;
+	font-weight: 700;
+}
+.moment-tabs a[aria-current="page"], .moment-action { background: #e5d8f4; }
+.moment-action:disabled { opacity: 0.55; }
+.moment-card {
+	display: grid;
+	gap: 0.65rem;
+	min-width: 0;
+	padding: 1.1rem;
+	border: 1px solid #e3daee;
+	border-radius: 1.25rem;
+	background: #fff;
+}
+.moment-card h2 { font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.moment-card summary { cursor: pointer; font-weight: 700; }
+.moment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.moment-form label { display: grid; gap: 0.3rem; font-weight: 600; }
+.moment-form input, .moment-form textarea {
+	width: 100%;
+	min-width: 0;
+	padding: 0.6rem;
+	border: 1px solid #e3daee;
+	border-radius: 0.65rem;
+	background: #f7f3fb;
+}
+.moment-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.moment-card img { width: 100%; border-radius: 0.8rem; object-fit: contain; }
+.moment-photos figcaption { font-weight: 700; }
+.moment-upload { justify-self: start; cursor: pointer; }
+.moment-upload input { display: block; max-width: 100%; }
+
+.moment-tabs { margin-bottom: 0.25rem; }
+.moment-card details { padding: 0.55rem 0.7rem; border-radius: 0.7rem; background: #f7f3fb; }
+.moment-card details p { margin-top: 0.55rem; }
+.moment-status { color: #655b73; }

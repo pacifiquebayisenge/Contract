@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      shop_expiry_notifications: {
+        Row: { id: string; item_id: string; recipient: string; recipient_role: "buyer" | "performer"; title: string; amount: number; created_at: string; sent_at: string | null }
+        Insert: never
+        Update: { sent_at: string | null }
+        Relationships: []
+      }
       shop_items: {
         Row: {
           id: string
@@ -22,13 +28,18 @@ export type Database = {
           kind: "offer" | "request" | "undecided"
           title: string
           description: string
-          price: number
-          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn"
+          price: number | null
+          status: "open" | "proposed" | "accepted" | "completed" | "withdrawn" | "expired" | "cancelled"
           created_at: string
           accepted_at: string | null
           accepted_by: string | null
           source_item_id: string | null
           scheduled_on: string | null
+          due_at: string | null
+          expired_at: string | null
+          cancelled_at: string | null
+          last_ping_at: string | null
+          last_reminder_at: string | null
         }
         Insert: {
           creator_id: string
@@ -36,9 +47,8 @@ export type Database = {
           kind?: "offer" | "request" | "undecided"
           title: string
           description: string
-          price: number
         }
-        Update: { title?: string; description?: string; price?: number }
+        Update: { title?: string; description?: string }
         Relationships: []
       }
       contract_rules: {
@@ -264,16 +274,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_partner_moment_notification: { Args: { p_id: string; p_action: string }; Returns: { kind: string; recipient: string }[] }
+      create_partner_moment: { Args: { p_partner: string; p_kind: string; p_title: string; p_detail: string | null; p_unlock_at: string | null }; Returns: string }
+      list_partner_moments: { Args: { p_kind: string; p_before?: string; p_before_id?: string; p_focus?: string }; Returns: { id: string; author: string; partner: string; title: string; detail: string | null; unlock_at: string | null; author_photo: string | null; partner_photo: string | null; created_at: string }[] }
+      submit_partner_moment_photo: { Args: { p_id: string; p_photo: string }; Returns: undefined }
+      set_shop_price: { Args: { p_item_id: string; p_price: number }; Returns: undefined }
+      claim_shop_ping: { Args: { p_item_id: string }; Returns: boolean }
+      process_shop_fulfillment: { Args: Record<PropertyKey, never>; Returns: { recipient: string; pending: number }[] }
       schedule_shop_purchase: {
         Args: { p_item_id: string; p_scheduled_on: string | null }
         Returns: undefined
       }
       purchase_shop_item_at_price: {
-        Args: { p_item_id: string; p_action: string; p_expected_price: number }
+        Args: { p_item_id: string; p_action: string; p_expected_price: number | null }
         Returns: string
       }
       apply_shop_action_at_price: {
-        Args: { p_item_id: string; p_action: string; p_expected_price: number }
+        Args: { p_item_id: string; p_action: string; p_expected_price: number | null }
         Returns: undefined
       }
       apply_shop_action: {

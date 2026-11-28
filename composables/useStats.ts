@@ -192,7 +192,7 @@ export function useStats() {
 
 		for (const item of thisMonth) {
 			const payer = item.kind === 'offer' ? item.partner_id : item.creator_id
-			if (payer === user.value?.sub) spent += item.price
+			if (payer === user.value?.sub) spent += item.price ?? 0
 
 			const key = item.source_item_id ?? item.id
 			const favorite = favorites.get(key)

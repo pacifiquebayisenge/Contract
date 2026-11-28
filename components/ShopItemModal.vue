@@ -18,7 +18,6 @@
 					</div>
 					<label>Title <input v-model.trim="draft.title" required maxlength="80" /></label>
 					<label>Description <textarea v-model.trim="draft.description" required maxlength="500" rows="3" /></label>
-					<label>Price in credits <input v-model.number="draft.price" type="number" required min="1" max="100000" /></label>
 					<p v-if="error" role="alert">{{ error }}</p>
 					<button type="submit" class="button-3D shop-button shop-new" :disabled="busy">
 						<SparklesIcon aria-hidden="true" /> {{ busy ? 'Saving…' : item ? 'Edit' : 'Publish' }}
@@ -43,12 +42,12 @@ const userStore = useUserStore()
 const userId = computed(() => user.value?.sub)
 const busy = ref(false)
 const error = ref('')
-const draft = reactive({ title: '', description: '', price: 100 })
+const draft = reactive({ title: '', description: '' })
 
 watch(() => props.show, (show) => {
 	if (!show) return
-	const { title = '', description = '', price = 100 } = props.item ?? {}
-	Object.assign(draft, { title, description, price })
+	const { title = '', description = '' } = props.item ?? {}
+	Object.assign(draft, { title, description })
 	error.value = ''
 }, { immediate: true })
 const shopRevision = useState('shop-revision', () => 0)
@@ -87,7 +86,7 @@ async function saveItem() {
 			}).catch((error) => console.error('Could not send Shop publication push:', error))
 		}
 		emit('update:show', false)
-		Object.assign(draft, { title: '', description: '', price: 100 })
+		Object.assign(draft, { title: '', description: '' })
 		shopRevision.value++
 	} catch (cause) {
 		console.error('Could not save Shop item:', cause)

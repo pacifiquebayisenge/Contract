@@ -27,7 +27,7 @@
  * 404/410 = expired subscription (cleaned up), 403 = VAPID key mismatch.
  */
 
-import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
+import { serverSupabaseClient, serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import webpush from 'web-push'
 import type { Database } from '~/types/supabase.types'
 
@@ -45,13 +45,57 @@ export default defineEventHandler(async (event) => {
 	const body = await readBody(event)
 	const client = serverSupabaseServiceRole<Database>(event)
 
-	let notification: { title: string; body: string; violationId?: string; rewardId?: string; contractId?: string; shopProposalId?: string; shopItemId?: string; shopAction?: string } = {
+	let notification: { title: string; body: string; violationId?: string; rewardId?: string; contractId?: string; shopProposalId?: string; shopItemId?: string; shopAction?: string; url?: string; tag?: string } = {
 		title: body.title || 'Notification',
 		body: body.body || '',
 	}
 	let subscriptions = client.from('push_subscriptions').select('*')
 
-	if (body.violationId !== undefined) {
+	if (body.momentId !== undefined) {
+		const { momentId, momentAction } = body
+		if (typeof momentId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(momentId) ||
+			(momentAction !== 'created' && momentAction !== 'responded')) {
+			throw createError({ statusCode: 400, statusMessage: 'Invalid moment activity' })
+		}
+		const viewer = await serverSupabaseClient<Database>(event)
+		const { data, error } = await viewer.rpc('claim_partner_moment_notification', {
+			p_id: momentId,
+			p_action: momentAction,
+		})
+		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not load moment notification' })
+		const [moment] = data ?? []
+		if (!moment) return { results: [] }
+
+		const options = {
+			letter: { title: 'A sealed letter for you', body: 'Tap to see when you can open it.' },
+			joke: { title: 'A new inside joke', body: 'Your partner added a memory.' },
+			mission: { title: 'A secret mission for you', body: 'Read the hint and respond with a photo.' },
+			photos: { title: 'Two perspectives', body: 'Your partner shared a new question.' },
+		} as const
+		const option = options[moment.kind as keyof typeof options]
+		if (!option) throw createError({ statusCode: 404, statusMessage: 'Unknown moment' })
+		notification = {
+			title: momentAction === 'created' ? option.title : moment.kind === 'mission' ? 'Mission response received' : 'Your partner added a photo',
+			body: momentAction === 'created' ? option.body : 'Tap to see the update.',
+			url: `/#/?moment=${moment.kind}&momentItem=${momentId}`,
+			tag: `moment-${momentId}-${momentAction}`,
+		}
+		subscriptions = subscriptions.eq('user_id', moment.recipient)
+	} else if (body.shopPingId !== undefined) {
+		const id = body.shopPingId
+		if (typeof id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
+			throw createError({ statusCode: 400, statusMessage: 'Invalid purchase ID' })
+		}
+		const viewer = await serverSupabaseClient<Database>(event)
+		const { data: claimed, error: failure } = await viewer.rpc('claim_shop_ping', { p_item_id: id })
+		if (failure || !claimed) throw createError({ statusCode: 409, statusMessage: 'Reminder unavailable' })
+		const { data: purchase } = await client.from('shop_items')
+			.select('title, kind, creator_id, partner_id').eq('id', id).eq('status', 'accepted').maybeSingle()
+		if (!purchase) throw createError({ statusCode: 404, statusMessage: 'Purchase unavailable' })
+		const recipient = purchase.kind === 'offer' ? purchase.creator_id : purchase.partner_id
+		notification = { title: 'Shop reminder', body: `“${purchase.title}” is still owed.`, shopItemId: id, shopAction: 'reminder' }
+		subscriptions = subscriptions.eq('user_id', recipient)
+	} else if (body.violationId !== undefined) {
 		if (typeof body.violationId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.violationId)) {
 			throw createError({ statusCode: 400, statusMessage: 'Invalid violation ID' })
 		}
@@ -123,25 +167,32 @@ export default defineEventHandler(async (event) => {
 	} else if (body.shopItemId !== undefined) {
 		const { shopItemId, shopAction } = body
 		if (typeof shopItemId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(shopItemId) ||
-			(shopAction !== 'published' && shopAction !== 'purchased')) {
+			!['published', 'purchased', 'priced', 'completed'].includes(shopAction)) {
 			throw createError({ statusCode: 400, statusMessage: 'Invalid Shop activity' })
 		}
 		const { data: item, error } = await client
 			.from('shop_items')
-			.select('id, title, creator_id, partner_id, accepted_by, accepted_at')
+			.select('id, title, creator_id, partner_id, accepted_by, accepted_at, status, kind, price, source_item_id')
 			.eq('id', shopItemId)
 			.maybeSingle()
 
 		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not load Shop item' })
 		const published = shopAction === 'published'
-		const actor = published ? item?.creator_id : item?.accepted_by
-		if (!item || actor !== currentUserId || (!published && !item.accepted_at)) {
+		const priced = shopAction === 'priced'
+		const completed = shopAction === 'completed'
+		const actor = published ? item?.creator_id : priced ? item?.partner_id : completed && item
+			? (item.kind === 'offer' ? item.partner_id : item.creator_id)
+			: item?.accepted_by
+		const valid = item && (published ? item.status !== 'withdrawn' && !item.source_item_id
+			: priced ? item.status === 'open' && !item.source_item_id && (item.price ?? 0) > 0
+			: completed ? item.status === 'completed' : !!item.accepted_at)
+		if (!item || !valid || actor !== currentUserId) {
 			throw createError({ statusCode: 404, statusMessage: 'Shop activity not found' })
 		}
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id
 		notification = {
-			title: published ? 'New Shop item ✨' : 'Shop purchase 🛍️',
-			body: published ? `Your partner published “${item.title}”` : `“${item.title}” was purchased`,
+			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 🛍️',
+			body: published ? `Set a price for “${item.title}”` : priced ? `“${item.title}” is now available for ${item.price} credits.` : completed ? `“${item.title}” was marked as done.` : `“${item.title}” was purchased`,
 			shopItemId: item.id,
 			shopAction,
 		}

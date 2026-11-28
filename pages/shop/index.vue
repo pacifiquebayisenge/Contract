@@ -16,7 +16,7 @@
 				<ShoppingBagIcon aria-hidden="true" /> Available
 			</button>
 			<button type="button" class="button-3D shop-button shop-owed" :aria-pressed="view === 'accepted'" @click="view = 'accepted'">
-				<ClockIcon aria-hidden="true" /> Owed
+				<ClockIcon aria-hidden="true" /> Pending
 				<span v-if="tasksForYou" class="shop-owed-count" :aria-label="`${tasksForYou} tasks for you`">{{ tasksForYou }}</span>
 			</button>
 			<button type="button" class="button-3D shop-button shop-blue" :aria-pressed="view === 'completed'" @click="view = 'completed'">
@@ -27,6 +27,10 @@
 			</button>
 		</div>
 
+		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-pricing shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="openPricing">
+			Waiting for price ({{ pendingPriceCount }})
+		</button>
+
 		<div ref="shopList" class="shop-list">
 			<p v-if="loading" role="status">Loading Shop…</p>
 			<div v-if="error && !deletingItem" role="alert">
@@ -34,7 +38,9 @@
 				<button v-if="loadFailed" type="button" class="button-3D shop-button shop-refresh" @click="loadShop">Try again</button>
 			</div>
 			<p v-if="!loading && !loadFailed && !visibleItems.length">{{ emptyMessages[view] }}</p>
-			<n-card v-for="({ item, count, purchases }, index) in visibleItems" :key="item.id" class="shop-item app-surface-card animate-item" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
+			<template v-for="section in sections" :key="section.title">
+			<h2 v-if="section.title" class="shop-section-title" :class="{ 'shop-pricing-spacer': view === 'pricing' }" :aria-hidden="view === 'pricing' || undefined">{{ section.title }}</h2>
+			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :id="`shop-item-${item.id}`" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
 				<span v-if="count > 1" class="shop-item-count" :aria-label="`${count} purchases`">{{ count }}</span>
 				<div class="shop-card-layout">
 					<span class="shop-card-index" aria-hidden="true">{{ index + 1 }}</span>
@@ -47,15 +53,21 @@
 							@click="confirming = confirming === item.id ? null : item.id"
 						>
 							<span class="shop-title-row">
-								<strong class="shop-item-title">{{ item.title }}</strong>
-								<strong class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
+								<strong class="shop-item-title">{{ capitalizeFirstLetter(item.title) }}</strong>
+								<strong v-if="hasPrice(item)" class="shop-price" :aria-label="`${formatAmount(item.price)} credits`">
 									{{ formatAmount(item.price) }}
 								</strong>
 							</span>
 						</button>
 						<n-collapse-transition :show="confirming === item.id">
 							<div class="shop-expanded">
-								<p class="shop-description">{{ item.description }}</p>
+								<p class="shop-description">{{ capitalizeFirstLetter(item.description) }}</p>
+								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation shop-price-form" @submit.prevent="setPrice(item, $event)">
+									<label>Price <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
+									<button type="submit" class="button-3D shop-button shop-pricing" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
+								</form>
+								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for {{ partnerName }} to set a price</p>
+								
 								<div v-if="item.status === 'open' && item.creator_id === userId" class="shop-owner-actions">
 									<button type="button" class="button-3D shop-button shop-refresh" aria-label="Edit item" :disabled="busy" @click="openEdit(item)">
 										<PencilSquareIcon aria-hidden="true" />
@@ -65,7 +77,7 @@
 									</button>
 								</div>
 								<button
-									v-if="item.status === 'open' && item.creator_id === userId"
+									v-if="item.status === 'open' && item.creator_id === userId && hasPrice(item)"
 									type="button"
 									class="button-3D shop-button shop-buy"
 									:disabled="busy || !!purchaseTimer(item.id, item.creator_id)"
@@ -77,34 +89,32 @@
 									<div v-for="(purchase, taskIndex) in purchases" :key="purchase.id" class="shop-scheduled-task">
 										<p v-if="count > 1"><strong>Task {{ taskIndex + 1 }}</strong></p>
 										<p>To be done by {{ personName(performer(purchase)) }}</p>
-										<label>
-											<span>Planned date (optional)</span>
-											<input
-												type="date"
-												:value="purchase.scheduled_on ?? ''"
-												:disabled="busy"
-												@change="setPurchaseDate(purchase, $event)"
-											/>
-										</label>
-										<button v-if="purchase.scheduled_on" type="button" class="shop-clear-date" :disabled="busy" @click="savePurchaseDate(purchase, null)">
-											Clear date
+										<p v-if="purchase.due_at" class="shop-deadline">
+											<span>Deadline:</span>
+											<time :datetime="purchase.due_at" role="timer">{{ deadlineCountdown(purchase.due_at) }}</time>
+										</p>
+										<button v-if="performer(purchase) !== userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || pingCoolingDown(purchase)" @click="pingPartner(purchase)">
+											{{ pingCoolingDown(purchase) ? 'Reminder sent' : 'Remind partner' }}
 										</button>
-										<button v-if="performer(purchase) === userId" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(purchase, 'complete')">
+										<button v-if="shopBuyer(purchase) === userId" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(purchase, 'complete')">
 											Mark as done
 										</button>
 									</div>
 								</div>
-								<div v-if="item.status === 'open' && item.partner_id === userId && confirming === item.id" class="shop-confirmation">
-									<p v-if="item.kind === 'undecided'">Choose who will do it. The other person pays {{ item.price }} credits.</p>
-									<p v-else>{{ item.kind === 'offer' ? 'You' : 'Your partner' }} will spend {{ item.price }} credits.</p>
-									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="confirming = null">Cancel</button>
-									<button type="button" class="button-3D shop-button shop-buy" :disabled="busy || !!purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)" @click="applyAction(item, 'accept')">
-										<template v-if="purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id) }}</template><template v-else>{{ item.kind === 'request' ? 'Accept request' : 'Buy' }}</template>
-									</button>
-									<button v-if="item.kind === 'undecided'" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(item, 'propose')">I can do it</button>
-								</div>
-								<div v-if="item.status === 'proposed'" class="shop-confirmation">
-									<p>{{ item.creator_id === userId ? `Your partner offered to do it. Accept for ${item.price} credits?` : 'Waiting for your partner to confirm.' }}</p>
+								<button
+									v-if="item.status === 'open' && item.partner_id === userId && hasPrice(item)"
+									type="button"
+									class="button-3D shop-button shop-buy"
+									:disabled="busy || !!purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)"
+									@click="applyAction(item, 'accept')"
+								>
+									<template v-if="purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id)">
+										<ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.kind === 'request' ? item.creator_id : item.partner_id) }}
+									</template>
+									<template v-else>{{ item.kind === 'request' ? 'Accept request' : 'Buy' }}</template>
+								</button>
+								<div v-if="item.status === 'proposed' && hasPrice(item)" class="shop-confirmation">
+									<p>{{ item.creator_id === userId ? `${partnerName} offered to do it. Accept for ${item.price} credits?` : `Waiting for ${partnerName} to confirm.` }}</p>
 									<button v-if="item.creator_id === userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || !!purchaseTimer(item.id, item.creator_id)" @click="applyAction(item, 'approve')"><template v-if="purchaseTimer(item.id, item.creator_id)"><ClockIcon aria-hidden="true" /> {{ purchaseTimer(item.id, item.creator_id) }}</template><template v-else>Accept and pay</template></button>
 									<button type="button" class="button-3D shop-button shop-refresh" :disabled="busy" @click="applyAction(item, 'decline')">{{ item.creator_id === userId ? 'Decline' : 'Cancel proposal' }}</button>
 								</div>
@@ -119,6 +129,7 @@
 					</div>
 				</div>
 			</n-card>
+			</template>
 		</div>
 		<ShopItemModal v-model:show="showEdit" :item="editingItem" />
 		<n-modal
@@ -140,7 +151,8 @@
 								Are you sure you want to delete
 								shop item {{ deletingItemNumber }} ???
 							</p>
-							<p>{{ deletingItem?.title }}</p>
+							<p>{{ capitalizeFirstLetter(deletingItem?.title ?? '') }}</p>
+							<p>Pending purchases will be cancelled and refunded.</p>
 						</div>
 						<p v-if="error" role="alert">{{ error }}</p>
 						<button type="button" class="button-3D button-3D-colorful-error" :disabled="busy" @click="confirmDelete">
@@ -163,7 +175,7 @@ import { useUserStore } from '~/stores/user'
 import { formatTimeAgo } from '~/utils/formatDate'
 
 type Item = Database['public']['Tables']['shop_items']['Row']
-type ShopView = 'open' | 'accepted' | 'completed'
+type ShopView = 'open' | 'accepted' | 'completed' | 'pricing'
 type Action = Database['public']['Functions']['apply_shop_action']['Args']['p_action']
 
 const supabase = useSupabaseClient<Database>()
@@ -178,6 +190,8 @@ const creditStore = useCreditStore()
 const countupOptions = { useEasing: true, useGrouping: true, duration: 2, separator: ' ', decimal: '.' }
 const amountFormatter = new Intl.NumberFormat('en-US')
 const formatAmount = (amount: number) => amountFormatter.format(amount).replace(/,/g, ' ')
+const partnerName = computed(() => userStore.partnerProfile?.firstname?.trim() || 'your partner')
+
 const userId = computed(() => user.value?.sub)
 const balance = computed(() => userStore.profile?.credit ?? null)
 const items = ref<Item[]>([])
@@ -227,7 +241,7 @@ const purchaseDeadlines = computed(() => {
 	const deadlines = new Map<string, number>()
 	for (const purchase of items.value) {
 		if (!purchase.source_item_id || !purchase.accepted_at) continue
-		const payer = purchase.kind === 'offer' ? purchase.partner_id : purchase.creator_id
+		const payer = shopBuyer(purchase)
 		const key = `${purchase.source_item_id}:${payer}`
 		const deadline = Date.parse(purchase.accepted_at) + 24 * 60 * 60 * 1000
 		deadlines.set(key, Math.max(deadlines.get(key) ?? 0, deadline))
@@ -248,13 +262,28 @@ const tasksForYou = computed(() =>
 	items.value.filter((item) => item.status === 'accepted' && performer(item) === userId.value).length,
 )
 
+function hasPrice(item: Item): item is Item & { price: number } {
+	return item.price !== null && item.price > 0
+}
+
+const pendingPrices = computed(() => items.value.filter((item) => item.status === 'open' && !hasPrice(item)))
+const pendingPriceCount = computed(() => pendingPrices.value.length)
+
+function openPricing() {
+	view.value = 'pricing'
+	const [item] = pendingPrices.value
+	if (pendingPriceCount.value === 1 && item) confirming.value = item.id
+}
+
 const visibleItems = computed(() => {
-	const visible = items.value.filter((item) =>
-		item.status === view.value || (view.value === 'open' && item.status === 'proposed'),
-	)
+	const visible = view.value === 'pricing'
+		? pendingPrices.value
+		: items.value.filter((item) => view.value === 'open'
+			? hasPrice(item) && (item.status === 'open' || item.status === 'proposed')
+			: item.status === view.value)
 	const groups = new Map<string, { item: Item; count: number; purchases: Item[] }>()
 	for (const item of visible) {
-		const key = view.value === 'open' ? item.id : item.source_item_id ?? item.id
+		const key = (view.value === 'open' || view.value === 'pricing') ? item.id : `${item.source_item_id ?? item.id}:${performer(item)}`
 		const group = groups.get(key)
 		if (!group) {
 			groups.set(key, { item, count: 1, purchases: [item] })
@@ -274,14 +303,75 @@ const visibleItems = computed(() => {
 	const focused = cards.find(({ item }) => item.id === focusedItemId.value)
 	return focused ? [focused, ...cards.filter((card) => card !== focused)] : cards
 })
+const sections = computed(() => {
+	if (view.value !== 'accepted') return [{ title: view.value === 'pricing' ? 'Waiting for price' : '', cards: visibleItems.value }]
+	return [
+		{ title: 'What to do', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
+		{ title: 'What to expect', cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
+	].filter(({ cards }) => cards.length)
+})
+
+function deadlineCountdown(date: string) {
+	const seconds = Math.max(0, Math.ceil((Date.parse(date) - now.value) / 1000))
+	const days = Math.floor(seconds / 86_400)
+	const hours = Math.floor(seconds / 3_600) % 24
+	const minutes = Math.floor(seconds / 60) % 60
+	const pad = (value: number) => String(value).padStart(2, '0')
+	return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds % 60)}s`
+}
+
+function pingCoolingDown(item: Item) {
+	return !!item.last_ping_at && Date.parse(item.last_ping_at) + 86_400_000 > now.value
+}
+
+async function pingPartner(item: Item) {
+	busy.value = true
+	error.value = ''
+	try {
+		await $fetch('/api/send-notification', { method: 'POST', body: { shopPingId: item.id } })
+		await loadShop()
+	} catch {
+		error.value = 'Could not send the reminder. You can remind your partner once every 24 hours.'
+	} finally {
+		busy.value = false
+	}
+}
+
+async function setPrice(item: Item, event: Event) {
+	const price = Number(new FormData(event.currentTarget as HTMLFormElement).get('price'))
+	busy.value = true
+	error.value = ''
+	try {
+		const { error: failure } = await supabase.rpc('set_shop_price', { p_item_id: item.id, p_price: price })
+		if (failure) throw failure
+		notifyShop(item.id, 'priced')
+		view.value = 'open'
+		confirming.value = null
+		await loadShop()
+	} catch {
+		error.value = 'Could not save the price.'
+	} finally {
+		busy.value = false
+	}
+}
+
 const emptyMessages: Record<ShopView, string> = {
 	open: 'Nothing in the Shop yet.',
-	accepted: 'Nothing owed yet.',
+	pricing: 'No items are waiting for a price.',
+	accepted: 'Nothing pending yet.',
 	completed: 'Nothing completed yet.',
 }
 
+function capitalizeFirstLetter(text: string) {
+	return text.replace(/\p{L}/u, (letter) => letter.toLocaleUpperCase())
+}
+
 function personName(id: string) {
-	return id === userId.value ? 'you' : userStore.getFullNameById(id)
+	return id === userId.value ? 'you' : userStore.getProfileById(id)?.firstname?.trim() || 'Partner'
+}
+
+function shopBuyer(item: Item) {
+	return item.kind === 'offer' ? item.partner_id : item.creator_id
 }
 
 function performer(item: Item) {
@@ -336,34 +426,9 @@ function shopActionError(cause: unknown) {
 	return 'Could not update this item. See the browser console for the database error.'
 }
 
-async function setPurchaseDate(item: Item, event: Event) {
-	const input = event.target as HTMLInputElement
-	if (!(await savePurchaseDate(item, input.value || null))) {
-		input.value = item.scheduled_on ?? ''
-	}
-}
-
-async function savePurchaseDate(item: Item, date: string | null) {
-	if (busy.value) return false
-
-	busy.value = true
-	error.value = ''
-	try {
-		const { error: failure } = await supabase.rpc('schedule_shop_purchase', {
-			p_item_id: item.id,
-			p_scheduled_on: date,
-		})
-		if (failure) throw failure
-
-		item.scheduled_on = date
-		return true
-	} catch (cause) {
-		console.error('Could not set Shop purchase date:', cause)
-		error.value = 'Could not save the planned date. Refresh the Shop and try again.'
-		return false
-	} finally {
-		busy.value = false
-	}
+function notifyShop(itemId: string, action: 'priced' | 'completed') {
+	void $fetch('/api/send-notification', { method: 'POST', body: { shopItemId: itemId, shopAction: action } })
+		.catch((cause) => console.error('Could not send Shop notification:', cause))
 }
 
 async function applyAction(item: Item, action: Action) {
@@ -379,7 +444,11 @@ async function applyAction(item: Item, action: Action) {
 			: await supabase.rpc('apply_shop_action_at_price', args)
 		if (result.error) throw result.error
 
-		if (action === 'withdraw') deletingItem.value = null
+		if (action === 'withdraw') {
+			deletingItem.value = null
+			shopRevision.value++
+		}
+		if (action === 'complete') notifyShop(item.id, 'completed')
 		if (action === 'propose' || buying) {
 			// A notification failure must not undo or resubmit the saved proposal.
 			void $fetch('/api/send-notification', {
@@ -391,7 +460,7 @@ async function applyAction(item: Item, action: Action) {
 		}
 		confirming.value = null
 		if (buying) view.value = 'accepted'
-		await loadShop()
+		if (action !== 'withdraw') await loadShop()
 	} catch (cause) {
 		if (typeof cause === 'object' && cause !== null && 'message' in cause &&
 			cause.message === 'This item can only be purchased once every 24 hours') {
@@ -422,6 +491,11 @@ onMounted(() => {
 	}, { immediate: true, flush: 'post' })
 })
 
+watch(() => route.query.view, (requested) => {
+	if (requested === 'owed') view.value = 'accepted'
+	if (requested === 'pricing') view.value = 'pricing'
+}, { immediate: true })
+
 watch([userId, shopRevision, focusedItemId], async () => {
 	const id = focusedItemId.value
 	await loadShop()
@@ -429,7 +503,11 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	const item = items.value.find((entry) => entry.id === id)
 	if (item) confirming.value = item.id
 	if (item?.status === 'accepted' || item?.status === 'completed') view.value = item.status
-	else view.value = 'open'
+	else view.value = item?.status === 'open' && !hasPrice(item) ? 'pricing' : 'open'
+	await nextTick()
+	if (item && focusedItemId.value === id) {
+		document.getElementById(`shop-item-${id}`)?.scrollIntoView({ block: 'nearest' })
+	}
 }, { immediate: true })
 </script>
 
@@ -628,7 +706,7 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	color: #fff;
 }
 
-.shop-schedule, .shop-scheduled-task, .shop-scheduled-task label {
+.shop-schedule, .shop-scheduled-task {
 	display: grid;
 	gap: 0.75rem;
 	min-width: 0;
@@ -641,18 +719,6 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	background: #f9f6fc;
 }
 
-.shop-scheduled-task label { gap: 0.3rem; font-weight: 600; }
-.shop-scheduled-task input {
-	display: block;
-	width: 100%;
-	min-width: 0;
-	padding: 0.45rem 0.65rem;
-	border: 1px solid #d8c9e1;
-	border-radius: 0.5rem;
-	background: #fff;
-	color: inherit;
-}
-.shop-clear-date { justify-self: start; text-decoration: underline; }
 
 .shop-item-focused { border-color: #a182bf; outline: 1px solid #a182bf; }
 .shop-item-details { display: grid; width: 100%; gap: 0.55rem; text-align: left; }
@@ -664,6 +730,63 @@ watch([userId, shopRevision, focusedItemId], async () => {
 
 @media (max-width: 34rem) {
 	.shop-tabs .shop-button { flex-direction: column; gap: 0.25rem; padding-inline: 0.2rem; }
+}
+.shop-section-title:not(.shop-pricing-spacer) {
+	color: #51596a;
+	font-size: 1.12rem;
+	font-weight: 700;
+}
+
+.shop-pricing-spacer {
+	visibility: hidden;
+}
+
+.shop-expanded .shop-price-form {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.shop-price-form label {
+	display: grid;
+	gap: 0.35rem;
+	font-weight: 600;
+}
+
+.shop-price-form input {
+	width: 100%;
+	padding: 0.65rem 0.8rem;
+	border: 1px solid #dfd5ec;
+	border-radius: 0.65rem;
+	background: #f5f0fa;
+}
+
+.shop-pricing {
+	--shop-top: #ede4fa;
+	--shop-edge: #c8b4e5;
+	--shop-ink: #553876;
+}
+
+.shop-pricing-tab {
+	align-self: flex-start;
+	margin-bottom: 0.75rem;
+}
+.shop-deadline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.35rem 0.6rem;
+	color: #555168;
+	font-weight: 600;
+}
+
+.shop-deadline time {
+	padding: 0.2rem 0.55rem;
+	border-radius: 0.5rem;
+	background: #eae5f2;
+	color: #463959;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 </style>
 
