@@ -27,7 +27,7 @@
 			</button>
 		</div>
 
-		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-owed shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="openPricing">
+		<button v-if="pendingPriceCount" type="button" class="button-3D shop-button shop-pricing shop-pricing-tab" :aria-pressed="view === 'pricing'" @click="openPricing">
 			Waiting for price ({{ pendingPriceCount }})
 		</button>
 
@@ -64,7 +64,7 @@
 								<p class="shop-description">{{ item.description }}</p>
 								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation shop-price-form" @submit.prevent="setPrice(item, $event)">
 									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
-									<button type="submit" class="button-3D shop-button shop-owed" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
+									<button type="submit" class="button-3D shop-button shop-pricing" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
 								</form>
 								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for your partner to set a price</p>
 								
@@ -773,6 +773,12 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	border: 1px solid #dfd5ec;
 	border-radius: 0.65rem;
 	background: #f5f0fa;
+}
+
+.shop-pricing {
+	--shop-top: #ede4fa;
+	--shop-edge: #c8b4e5;
+	--shop-ink: #553876;
 }
 
 .shop-pricing-tab {
