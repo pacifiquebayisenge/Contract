@@ -16,7 +16,7 @@
 				<ShoppingBagIcon aria-hidden="true" /> Available
 			</button>
 			<button type="button" class="button-3D shop-button shop-owed" :aria-pressed="view === 'accepted'" @click="view = 'accepted'">
-				<ClockIcon aria-hidden="true" /> Owed
+				<ClockIcon aria-hidden="true" /> Pending
 				<span v-if="tasksForYou" class="shop-owed-count" :aria-label="`${tasksForYou} tasks for you`">{{ tasksForYou }}</span>
 			</button>
 			<button type="button" class="button-3D shop-button shop-blue" :aria-pressed="view === 'completed'" @click="view = 'completed'">
@@ -39,7 +39,7 @@
 			</div>
 			<p v-if="!loading && !loadFailed && !visibleItems.length">{{ emptyMessages[view] }}</p>
 			<template v-for="section in sections" :key="section.title">
-			<h2 v-if="section.title" :class="{ 'shop-pricing-spacer': view === 'pricing' }" :aria-hidden="view === 'pricing' || undefined">{{ section.title }}</h2>
+			<h2 v-if="section.title" class="shop-section-title" :class="{ 'shop-pricing-spacer': view === 'pricing' }" :aria-hidden="view === 'pricing' || undefined">{{ section.title }}</h2>
 			<n-card v-for="({ item, count, purchases }, index) in section.cards" :key="item.id" class="shop-item app-surface-card animate-item" :id="`shop-item-${item.id}`" :bordered="true" :class="{ 'shop-item-focused': item.id === focusedItemId }">
 				<span v-if="count > 1" class="shop-item-count" :aria-label="`${count} purchases`">{{ count }}</span>
 				<div class="shop-card-layout">
@@ -314,8 +314,8 @@ const visibleItems = computed(() => {
 const sections = computed(() => {
 	if (view.value !== 'accepted') return [{ title: view.value === 'pricing' ? 'Waiting for price' : '', cards: visibleItems.value }]
 	return [
-		{ title: 'To do for you', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
-		{ title: `Waiting for ${partnerName.value}`, cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
+		{ title: 'What to do', cards: visibleItems.value.filter(({ item }) => performer(item) === userId.value) },
+		{ title: 'What to expect', cards: visibleItems.value.filter(({ item }) => performer(item) !== userId.value) },
 	].filter(({ cards }) => cards.length)
 })
 
@@ -359,7 +359,7 @@ async function setPrice(item: Item, event: Event) {
 const emptyMessages: Record<ShopView, string> = {
 	open: 'Nothing in the Shop yet.',
 	pricing: 'No items are waiting for a price.',
-	accepted: 'Nothing owed yet.',
+	accepted: 'Nothing pending yet.',
 	completed: 'Nothing completed yet.',
 }
 
@@ -761,6 +761,12 @@ watch([userId, shopRevision, focusedItemId], async () => {
 @media (max-width: 34rem) {
 	.shop-tabs .shop-button { flex-direction: column; gap: 0.25rem; padding-inline: 0.2rem; }
 }
+.shop-section-title:not(.shop-pricing-spacer) {
+	color: #51596a;
+	font-size: 1.12rem;
+	font-weight: 700;
+}
+
 .shop-pricing-spacer {
 	visibility: hidden;
 }
