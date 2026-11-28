@@ -172,14 +172,14 @@ export default defineEventHandler(async (event) => {
 		}
 		const { data: item, error } = await client
 			.from('shop_items')
-			.select('id, title, creator_id, partner_id, accepted_by, accepted_at')
+			.select('id, title, creator_id, partner_id, accepted_by, accepted_at, status')
 			.eq('id', shopItemId)
 			.maybeSingle()
 
 		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not load Shop item' })
 		const published = shopAction === 'published'
 		const actor = published ? item?.creator_id : item?.accepted_by
-		if (!item || actor !== currentUserId || (!published && !item.accepted_at)) {
+		if (!item || actor !== currentUserId || (published ? item.status === 'withdrawn' : !item.accepted_at)) {
 			throw createError({ statusCode: 404, statusMessage: 'Shop activity not found' })
 		}
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id

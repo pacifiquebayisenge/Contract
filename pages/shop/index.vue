@@ -437,7 +437,10 @@ async function applyAction(item: Item, action: Action) {
 			: await supabase.rpc('apply_shop_action_at_price', args)
 		if (result.error) throw result.error
 
-		if (action === 'withdraw') deletingItem.value = null
+		if (action === 'withdraw') {
+			deletingItem.value = null
+			shopRevision.value++
+		}
 		if (action === 'propose' || buying) {
 			// A notification failure must not undo or resubmit the saved proposal.
 			void $fetch('/api/send-notification', {
@@ -449,7 +452,7 @@ async function applyAction(item: Item, action: Action) {
 		}
 		confirming.value = null
 		if (buying) view.value = 'accepted'
-		await loadShop()
+		if (action !== 'withdraw') await loadShop()
 	} catch (cause) {
 		if (typeof cause === 'object' && cause !== null && 'message' in cause &&
 			cause.message === 'This item can only be purchased once every 24 hours') {
