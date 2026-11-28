@@ -33,12 +33,11 @@
 							{{ item.amount > 0 ? `+${item.amount}` : item.amount }}
 						</span>
 					</div>
-					<p v-if="item.targetId">Used by {{ userStore.getFullNameById(item.targetId) }}</p>
-					<p v-if="item.actorId">{{ item.kind === 'reward' ? 'Given by' : item.kind === 'shop-publication' ? 'Published by' : item.kind === 'shop' ? 'Purchased by' : 'Reported by' }}
-						{{ userStore.getFullNameById(item.actorId) }}</p>
-					<time v-if="item.createdAt" :datetime="item.createdAt">
-						{{ formatDateTime(item.createdAt) }}
-					</time>
+					<div class="activity-meta">
+						<span v-if="item.actorId">{{ firstName(item.actorId) }}</span>
+						<span v-if="item.targetId">→ {{ firstName(item.targetId) }}</span>
+						<time v-if="item.createdAt" :datetime="item.createdAt">{{ shortDate.format(new Date(item.createdAt)) }}</time>
+					</div>
 				</li>
 			</ol>
 		</template>
@@ -47,7 +46,6 @@
 
 <script setup lang="ts">
 import type { Activity } from '~/composables/useActivityInbox'
-import { formatDateTime } from '~/utils/formatDate'
 
 defineProps<{
 	focusedId: string | null
@@ -61,6 +59,14 @@ defineProps<{
 defineEmits<{ read: [item: Activity]; retry: [] }>()
 
 const userStore = useUserStore()
+const firstName = (id: string) => userStore.getProfileById(id)?.firstname?.trim() || 'Partner'
+const shortDate = new Intl.DateTimeFormat('en-GB', {
+	day: 'numeric',
+	month: 'short',
+	hour: '2-digit',
+	minute: '2-digit',
+	timeZone: 'Europe/Brussels',
+})
 </script>
 
 <style scoped>
@@ -70,12 +76,12 @@ const userStore = useUserStore()
 
 .activity-list {
 	display: grid;
-	gap: 0.75rem;
+	gap: 0.5rem;
 }
 
 .activity-item {
-	padding: 1rem;
-	border: 1px solid #ddd;
+	padding: 0.75rem 0.9rem;
+	border: 1px solid #e7e3ed;
 	border-radius: 1rem;
 	background: #fff;
 	color: #525252;
@@ -87,16 +93,29 @@ const userStore = useUserStore()
 }
 
 .activity-heading {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 0.25rem 0.75rem;
 	margin-bottom: 0.35rem;
 	color: #262626;
 	overflow-wrap: anywhere;
 }
 
+.activity-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.4rem;
+	color: #64748b;
+	font-size: 0.85em;
+}
+
+.activity-meta time {
+	margin-inline-start: auto;
+}
+
 .activity-cost {
+	font-variant-numeric: tabular-nums;
 	color: #ee0b38;
 	font-weight: 600;
 }

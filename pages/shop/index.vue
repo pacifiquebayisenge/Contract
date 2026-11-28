@@ -63,7 +63,7 @@
 							<div class="shop-expanded">
 								<p class="shop-description">{{ capitalizeFirstLetter(item.description) }}</p>
 								<form v-if="view === 'pricing' && item.status === 'open' && item.partner_id === userId" class="shop-confirmation shop-price-form" @submit.prevent="setPrice(item, $event)">
-									<label>Price in credits <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
+									<label>Price <input name="price" type="number" min="1" max="100000" required :value="hasPrice(item) ? item.price : ''" /></label>
 									<button type="submit" class="button-3D shop-button shop-pricing" :disabled="busy">{{ busy ? 'Saving…' : 'Confirm price' }}</button>
 								</form>
 								<p v-if="!hasPrice(item) && item.creator_id === userId">Waiting for {{ partnerName }} to set a price</p>
@@ -93,19 +93,7 @@
 										<button v-if="performer(purchase) !== userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || pingCoolingDown(purchase)" @click="pingPartner(purchase)">
 											{{ pingCoolingDown(purchase) ? 'Reminder sent' : 'Remind partner' }}
 										</button>
-										<label>
-											<span>Planned date (optional)</span>
-											<input
-												type="date"
-												:value="purchase.scheduled_on ?? ''"
-												:disabled="busy"
-												@change="setPurchaseDate(purchase, $event)"
-											/>
-										</label>
-										<button v-if="purchase.scheduled_on" type="button" class="shop-clear-date" :disabled="busy" @click="savePurchaseDate(purchase, null)">
-											Clear date
-										</button>
-										<button v-if="performer(purchase) === userId" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(purchase, 'complete')">
+										<button v-if="shopBuyer(purchase) === userId" type="button" class="button-3D shop-button shop-aqua" :disabled="busy" @click="applyAction(purchase, 'complete')">
 											Mark as done
 										</button>
 									</div>
@@ -249,7 +237,7 @@ const purchaseDeadlines = computed(() => {
 	const deadlines = new Map<string, number>()
 	for (const purchase of items.value) {
 		if (!purchase.source_item_id || !purchase.accepted_at) continue
-		const payer = purchase.kind === 'offer' ? purchase.partner_id : purchase.creator_id
+		const payer = shopBuyer(purchase)
 		const key = `${purchase.source_item_id}:${payer}`
 		const deadline = Date.parse(purchase.accepted_at) + 24 * 60 * 60 * 1000
 		deadlines.set(key, Math.max(deadlines.get(key) ?? 0, deadline))
@@ -371,6 +359,10 @@ function personName(id: string) {
 	return id === userId.value ? 'you' : userStore.getProfileById(id)?.firstname?.trim() || 'Partner'
 }
 
+function shopBuyer(item: Item) {
+	return item.kind === 'offer' ? item.partner_id : item.creator_id
+}
+
 function performer(item: Item) {
 	return item.kind === 'offer' ? item.creator_id : item.partner_id
 }
@@ -421,36 +413,6 @@ function shopActionError(cause: unknown) {
 	if (message === 'The Shop item changed. Refresh before trying again.') return message
 	if (code === '42501') return 'The database denied this Shop action. Check your session and Shop permissions.'
 	return 'Could not update this item. See the browser console for the database error.'
-}
-
-async function setPurchaseDate(item: Item, event: Event) {
-	const input = event.target as HTMLInputElement
-	if (!(await savePurchaseDate(item, input.value || null))) {
-		input.value = item.scheduled_on ?? ''
-	}
-}
-
-async function savePurchaseDate(item: Item, date: string | null) {
-	if (busy.value) return false
-
-	busy.value = true
-	error.value = ''
-	try {
-		const { error: failure } = await supabase.rpc('schedule_shop_purchase', {
-			p_item_id: item.id,
-			p_scheduled_on: date,
-		})
-		if (failure) throw failure
-
-		item.scheduled_on = date
-		return true
-	} catch (cause) {
-		console.error('Could not set Shop purchase date:', cause)
-		error.value = 'Could not save the planned date. Refresh the Shop and try again.'
-		return false
-	} finally {
-		busy.value = false
-	}
 }
 
 async function applyAction(item: Item, action: Action) {
@@ -724,7 +686,7 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	color: #fff;
 }
 
-.shop-schedule, .shop-scheduled-task, .shop-scheduled-task label {
+.shop-schedule, .shop-scheduled-task {
 	display: grid;
 	gap: 0.75rem;
 	min-width: 0;
@@ -737,18 +699,6 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	background: #f9f6fc;
 }
 
-.shop-scheduled-task label { gap: 0.3rem; font-weight: 600; }
-.shop-scheduled-task input {
-	display: block;
-	width: 100%;
-	min-width: 0;
-	padding: 0.45rem 0.65rem;
-	border: 1px solid #d8c9e1;
-	border-radius: 0.5rem;
-	background: #fff;
-	color: inherit;
-}
-.shop-clear-date { justify-self: start; text-decoration: underline; }
 
 .shop-item-focused { border-color: #a182bf; outline: 1px solid #a182bf; }
 .shop-item-details { display: grid; width: 100%; gap: 0.55rem; text-align: left; }
