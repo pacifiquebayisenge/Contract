@@ -720,7 +720,7 @@ watch([userId, shopRevision, focusedItemId], async () => {
 }
 
 
-.shop-item-focused { border-color: #a182bf; outline: 1px solid #a182bf; }
+.shop-item-focused { border-color: #a182bf; }
 .shop-item-details { display: grid; width: 100%; gap: 0.55rem; text-align: left; }
 .shop-item-title { display: block; min-width: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
 

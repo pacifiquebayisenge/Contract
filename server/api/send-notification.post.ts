@@ -191,7 +191,7 @@ export default defineEventHandler(async (event) => {
 		}
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id
 		notification = {
-			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 🛍️',
+			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 💰',
 			body: published ? `Set a price for “${item.title}”` : priced ? `“${item.title}” is now available for ${item.price} credits.` : completed ? `“${item.title}” was marked as done.` : `“${item.title}” was purchased`,
 			shopItemId: item.id,
 			shopAction,
