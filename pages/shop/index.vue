@@ -31,7 +31,7 @@
 			Waiting for price ({{ pendingPriceCount }})
 		</button>
 
-		<div ref="shopList" class="shop-list">
+		<div ref="shopList" class="shop-list scrollbar-hidden">
 			<p v-if="loading" role="status">Loading Shop…</p>
 			<div v-if="error && !deletingItem" role="alert">
 				{{ error }}
@@ -93,6 +93,18 @@
 											<span>Deadline:</span>
 											<time :datetime="purchase.due_at" role="timer">{{ deadlineCountdown(purchase.due_at) }}</time>
 										</p>
+										<template v-if="performer(purchase) === userId && purchase.due_at">
+											<p v-if="purchase.extra_time_requested_at" class="shop-extra-time">30 extra days added</p>
+											<button
+												v-else-if="Date.parse(purchase.due_at) > now"
+												type="button"
+												class="button-3D shop-button shop-owed shop-extra-time"
+												:disabled="busy"
+												@click="requestExtraTime(purchase)"
+											>
+												Request extra time
+											</button>
+										</template>
 										<button v-if="performer(purchase) !== userId" type="button" class="button-3D shop-button shop-owed" :disabled="busy || pingCoolingDown(purchase)" @click="pingPartner(purchase)">
 											{{ pingCoolingDown(purchase) ? 'Reminder sent' : 'Remind partner' }}
 										</button>
@@ -324,6 +336,23 @@ function pingCoolingDown(item: Item) {
 	return !!item.last_ping_at && Date.parse(item.last_ping_at) + 86_400_000 > now.value
 }
 
+async function requestExtraTime(item: Item) {
+	if (busy.value) return
+	busy.value = true
+	error.value = ''
+	try {
+		await $fetch('/api/send-notification', { method: 'POST', body: { shopExtraTimeId: item.id } })
+		await loadShop()
+	} catch {
+		await loadShop()
+		if (!items.value.find((purchase) => purchase.id === item.id)?.extra_time_requested_at) {
+			error.value = 'Could not add extra time. The request may no longer be available.'
+		}
+	} finally {
+		busy.value = false
+	}
+}
+
 async function pingPartner(item: Item) {
 	busy.value = true
 	error.value = ''
@@ -518,7 +547,7 @@ watch([userId, shopRevision, focusedItemId], async () => {
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	max-width: 42rem;
+	max-width: calc(var(--app-card-list-width) + 2.4rem);
 	margin: 0 auto;
 	padding: 1rem 1rem 0;
 	color: #475569;
@@ -534,17 +563,29 @@ watch([userId, shopRevision, focusedItemId], async () => {
 .shop-header, .item-heading { justify-content: space-between; }
 .shop-header h1 { font-size: 1.75rem; font-weight: 700; }
 .shop-header, .shop-tabs { flex: none; }
-.shop-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.2rem 8rem; }
-.shop-item { margin: 0 0 1rem; }
+.shop-list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	margin: -0.5rem -0.5rem 0;
+	padding: 0.5rem 0.7rem 8rem;
+}
 
 .shop-item {
+	position: relative;
+	margin: 0 0 1rem;
+	border-radius: 2rem;
+	color: inherit;
+}
+
+[data-card-style='flat'] .shop-item {
 	/* Naive UI already draws the Shop's purple border. */
 	--app-card-flat-outline: 0 0 0 transparent;
-	position: relative;
 	border-radius: 1.5rem;
+}
+
+[data-card-style='flat'] .shop-item:not(.shop-item-focused) {
 	border-color: #e4d9eb;
-	background: #fff;
-	color: inherit;
 }
 
 .shop-expanded {
@@ -720,7 +761,9 @@ watch([userId, shopRevision, focusedItemId], async () => {
 }
 
 
-.shop-item-focused { border-color: #a182bf; outline: 1px solid #a182bf; }
+.shop-extra-time { margin-top: 1.5rem; }
+
+.shop-item-focused { border-color: #a182bf; }
 .shop-item-details { display: grid; width: 100%; gap: 0.55rem; text-align: left; }
 .shop-item-title { display: block; min-width: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
 

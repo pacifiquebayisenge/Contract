@@ -38,6 +38,7 @@ export type Database = {
           due_at: string | null
           expired_at: string | null
           cancelled_at: string | null
+          extra_time_requested_at: string | null
           last_ping_at: string | null
           last_reminder_at: string | null
         }
@@ -279,6 +280,7 @@ export type Database = {
       list_partner_moments: { Args: { p_kind: string; p_before?: string; p_before_id?: string; p_focus?: string }; Returns: { id: string; author: string; partner: string; title: string; detail: string | null; unlock_at: string | null; author_photo: string | null; partner_photo: string | null; created_at: string }[] }
       submit_partner_moment_photo: { Args: { p_id: string; p_photo: string }; Returns: undefined }
       set_shop_price: { Args: { p_item_id: string; p_price: number }; Returns: undefined }
+      request_shop_extra_time: { Args: { p_item_id: string }; Returns: { title: string; recipient: string }[] }
       claim_shop_ping: { Args: { p_item_id: string }; Returns: boolean }
       process_shop_fulfillment: { Args: Record<PropertyKey, never>; Returns: { recipient: string; pending: number }[] }
       schedule_shop_purchase: {

@@ -81,6 +81,24 @@ export default defineEventHandler(async (event) => {
 			tag: `moment-${momentId}-${momentAction}`,
 		}
 		subscriptions = subscriptions.eq('user_id', moment.recipient)
+	} else if (body.shopExtraTimeId !== undefined) {
+		const id = body.shopExtraTimeId
+		if (typeof id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
+			throw createError({ statusCode: 400, statusMessage: 'Invalid purchase ID' })
+		}
+		const viewer = await serverSupabaseClient<Database>(event)
+		const { data, error } = await viewer.rpc('request_shop_extra_time', { p_item_id: id })
+		if (error) throw createError({ statusCode: 500, statusMessage: 'Could not extend purchase deadline' })
+		const purchase = data?.[0]
+		if (!purchase) throw createError({ statusCode: 409, statusMessage: 'Extra time is unavailable' })
+
+		notification = {
+			title: 'Extra time requested',
+			body: `Your partner asked for extra time to complete “${purchase.title}”. The deadline was extended by 30 days.`,
+			shopItemId: id,
+			shopAction: 'extra-time',
+		}
+		subscriptions = subscriptions.eq('user_id', purchase.recipient)
 	} else if (body.shopPingId !== undefined) {
 		const id = body.shopPingId
 		if (typeof id !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
@@ -191,7 +209,7 @@ export default defineEventHandler(async (event) => {
 		}
 		const recipient = actor === item.creator_id ? item.partner_id : item.creator_id
 		notification = {
-			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 🛍️',
+			title: published ? 'Shop item waiting for a price' : priced ? 'Shop item ready to buy' : completed ? 'Shop item completed' : 'Shop purchase 💰',
 			body: published ? `Set a price for “${item.title}”` : priced ? `“${item.title}” is now available for ${item.price} credits.` : completed ? `“${item.title}” was marked as done.` : `“${item.title}” was purchased`,
 			shopItemId: item.id,
 			shopAction,

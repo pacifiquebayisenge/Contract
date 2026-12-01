@@ -28,7 +28,7 @@
 					:key="item.id"
 					:index="index"
 					:item="item"
-					class="animate-item"
+					class="contract-page-item animate-item"
 				/>
 
 				<div v-if="!contractItems.length" class="empty-list">no items...</div>
@@ -76,6 +76,12 @@ onMounted(() => {
 
 	.scroll-container div div:last-child {
 		margin-bottom: 35rem;
+	}
+
+	.contract-page-item {
+		width: calc(100% - 10px);
+		max-width: var(--app-card-list-width);
+		margin-inline: auto;
 	}
 
 	.empty-list {

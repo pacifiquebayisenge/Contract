@@ -37,6 +37,12 @@ onMounted(() => {
 
 	-webkit-overflow-scrolling: touch;
 
+	> .card {
+		width: calc(100% - 10px);
+		max-width: var(--app-card-list-width);
+		margin-inline: auto;
+	}
+
 	& div:last-child {
 		margin-bottom: 25rem;
 	}

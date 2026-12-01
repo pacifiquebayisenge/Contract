@@ -1,5 +1,5 @@
 <template>
-	<section ref="statsPage" class="stats-page">
+	<section ref="statsPage" class="stats-page scrollbar-hidden">
 		<div class="stats-cards">
 			<StatCard title="Credit Balance" :value="currentCredit" />
 			<StatCard title="Contracts Today" :value="activityReady ? todayStreaks : null" />
