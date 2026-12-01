@@ -31,7 +31,7 @@
 			Waiting for price ({{ pendingPriceCount }})
 		</button>
 
-		<div ref="shopList" class="shop-list scrollbar-hidden">
+		<div ref="shopList" class="shop-list">
 			<p v-if="loading" role="status">Loading Shop…</p>
 			<div v-if="error && !deletingItem" role="alert">
 				{{ error }}
