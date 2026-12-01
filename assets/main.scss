@@ -27,6 +27,11 @@ body {
 	box-shadow: var(--app-card-shadow), var(--app-card-flat-outline, 0 0 0 transparent);
 }
 
+.bottom-sheet {
+	max-width: 52rem;
+	margin-inline: auto;
+}
+
 /* Theme variations */
 [data-theme='sage-green'] {
 	--primary-color: #8a9a86;
