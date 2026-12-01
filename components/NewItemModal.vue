@@ -37,7 +37,7 @@
 		</section>
 	</n-modal>
 
-	<n-drawer :show="!!activeMoment" placement="bottom" height="min(72rem, 88dvh)"
+	<n-drawer :show="!!activeMoment" placement="bottom" height="min(72rem, 88dvh)" class="bottom-sheet"
 		style="border-radius: 1.75rem 1.75rem 0 0" @update:show="updateMomentDrawer">
 		<n-drawer-content closable :native-scrollbar="false" :title="activeMoment?.label">
 			<component v-if="activeMoment" :is="activeMoment.page" :key="activeMoment.kind" :start-composing="startComposing" />

@@ -56,6 +56,7 @@ export function useActivityInbox(
 			title: row.rule_title || 'Contract violation',
 			amount: violationCreditAmount(row.amount),
 			actorId: row.actor_id,
+			targetId: row.target_id,
 			createdAt: row.created_at,
 		}
 	}
