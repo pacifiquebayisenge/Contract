@@ -1,9 +1,9 @@
 <template>
-	<div class="card app-surface-card animate-item">
+	<div class="card app-surface-card" :class="{ 'animate-item': !staticValue }">
 		<div class="title font-color">{{ title }}</div>
 		<div class="value font-color">
-			<Vue3Countup v-if="value !== null" :number="value" :more-options="countupOptions" />
-			<span v-else>—</span>
+			<Vue3Countup v-if="value !== null && !staticValue" :number="value" :more-options="countupOptions" />
+			<span v-else>{{ value === null ? '—' : formatter.format(value).replace(/,/g, ' ') }}</span>
 		</div>
 	</div>
 </template>
@@ -14,8 +14,10 @@ import { Vue3Countup } from 'vue3-countup'
 defineProps<{
 	title: string
 	value: number | null
+	staticValue?: boolean
 }>()
 
+const formatter = new Intl.NumberFormat('en-US')
 const countupOptions = {
 	useEasing: true,
 	useGrouping: true,
@@ -41,6 +43,7 @@ const countupOptions = {
 }
 .value {
 	font-size: 24px;
+	font-variant-numeric: tabular-nums;
 	font-weight: 600;
 	display: flex;
 	justify-content: center;

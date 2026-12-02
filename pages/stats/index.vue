@@ -1,10 +1,10 @@
 <template>
-	<section ref="statsPage" class="stats-page">
+	<section class="stats-page">
 		<div class="stats-cards">
-			<StatCard title="Credit Balance" :value="currentCredit" />
-			<StatCard title="Contracts Today" :value="activityReady ? todayStreaks : null" />
-			<StatCard title="Total Violations" :value="totalViolations" />
-			<StatCard
+			<StatCard static-value title="Credit Balance" :value="currentCredit" />
+			<StatCard static-value title="Contracts Today" :value="activityReady ? todayStreaks : null" />
+			<StatCard static-value title="Total Violations" :value="totalViolations" />
+			<StatCard static-value
 				title="Contract-free days"
 				:value="activityReady ? contractFreeDays : null"
 			/>
@@ -49,7 +49,6 @@
 </template>
 
 <script setup lang="ts">
-import { usePageAnimation } from '~/composables/usePageAnimation'
 import { useStats } from '~/composables/useStats'
 import { useUserStore } from '~/stores/user'
 
@@ -61,14 +60,6 @@ const currentCredit = computed(() => userStore.profile?.credit ?? null)
 const totalViolations = computed(() => userStore.profile?.violation ?? null)
 const activityReady = computed(() => !loading.value && !error.value)
 
-const statsPage = ref<HTMLElement | null>(null)
-const { animatePageEnter } = usePageAnimation()
-
-onMounted(() => {
-	if (statsPage.value && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-		animatePageEnter(statsPage.value)
-	}
-})
 </script>
 
 <style scoped>
@@ -111,4 +102,14 @@ onMounted(() => {
 .monthly-credits dd, .shop-metrics dd { font-size: 1.45rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .monthly-credits .credit-in { background: #e7f5ec; color: #326447; box-shadow: inset 0 0 0 1px #cce7d6; }
 .monthly-credits .credit-out { background: #fbeaf0; color: #8c4561; box-shadow: inset 0 0 0 1px #f1d5e0; }
+@media (prefers-reduced-motion: no-preference) {
+	.stats-cards {
+		animation: stats-enter 160ms ease-out;
+	}
+}
+
+@keyframes stats-enter {
+	from { opacity: 0.8; transform: translateY(3px); }
+	to { opacity: 1; transform: translateY(0); }
+}
 </style>
