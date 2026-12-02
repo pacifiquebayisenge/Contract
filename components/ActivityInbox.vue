@@ -65,8 +65,8 @@ const props = defineProps<{
 const emit = defineEmits<{ read: [item: Activity]; retry: [] }>()
 
 const expandedRewards = ref(new Set<string>())
-watch(() => props.focusedActivity, (item) => {
-	if (item?.kind === 'reward') expandedRewards.value.add(item.id)
+watch(() => props.focusedActivity?.kind === 'reward' ? props.focusedActivity.id : null, (id) => {
+	if (id) expandedRewards.value.add(id)
 }, { immediate: true })
 
 function openActivity(item: Activity) {
