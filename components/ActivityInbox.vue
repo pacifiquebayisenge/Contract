@@ -16,10 +16,13 @@
 					:class="{ 'activity-item-highlighted': isFocused(item), 'activity-item-unread': isUnread(item) }"
 				>
 					<div class="activity-heading">
-						<button v-if="isUnread(item)" type="button" class="activity-read" @click="$emit('read', item)">
-							<span class="activity-dot" aria-hidden="true"></span>
+						<button v-if="item.kind === 'reward' || isUnread(item)" type="button" class="activity-read"
+							:aria-expanded="item.kind === 'reward' ? expandedRewards.has(item.id) : undefined"
+							@click="openActivity(item)">
+							<span v-if="isUnread(item)" class="activity-dot" aria-hidden="true"></span>
 							<strong>{{ item.title }}</strong>
-							<span class="sr-only">Mark as read</span>
+							<span v-if="item.kind === 'reward'" class="reward-chevron" aria-hidden="true">⌄</span>
+							<span v-else class="sr-only">Mark as read</span>
 						</button>
 						<strong v-else>{{ item.title }}</strong>
 						<span
@@ -38,6 +41,9 @@
 						<span v-if="item.targetId">→ {{ firstName(item.targetId) }}</span>
 						<time v-if="item.createdAt" :datetime="item.createdAt">{{ shortDate.format(new Date(item.createdAt)) }}</time>
 					</div>
+					<p v-if="item.kind === 'reward' && expandedRewards.has(item.id)" class="reward-description">
+						{{ item.description?.trim() ? item.description : 'No message.' }}
+					</p>
 				</li>
 			</ol>
 		</template>
@@ -47,7 +53,7 @@
 <script setup lang="ts">
 import type { Activity } from '~/composables/useActivityInbox'
 
-defineProps<{
+const props = defineProps<{
 	focusedId: string | null
 	focusedActivity?: Activity
 	activities: Activity[]
@@ -56,7 +62,20 @@ defineProps<{
 	isFocused: (item: Activity) => boolean
 	isUnread: (item: Activity) => boolean
 }>()
-defineEmits<{ read: [item: Activity]; retry: [] }>()
+const emit = defineEmits<{ read: [item: Activity]; retry: [] }>()
+
+const expandedRewards = ref(new Set<string>())
+watch(() => props.focusedActivity?.kind === 'reward' ? props.focusedActivity.id : null, (id) => {
+	if (id) expandedRewards.value.add(id)
+}, { immediate: true })
+
+function openActivity(item: Activity) {
+	if (item.kind === 'reward') {
+		if (expandedRewards.value.has(item.id)) expandedRewards.value.delete(item.id)
+		else expandedRewards.value.add(item.id)
+	}
+	emit('read', item)
+}
 
 const userStore = useUserStore()
 const firstName = (id: string) => userStore.getProfileById(id)?.firstname?.trim() || 'Partner'
@@ -129,4 +148,17 @@ const shortDate = new Intl.DateTimeFormat('en-GB', {
 .activity-item-unread { background: #f5f1fc; }
 .activity-read { display: inline-flex; align-items: baseline; gap: 0.5rem; text-align: left; }
 .activity-dot { width: 0.5rem; height: 0.5rem; flex: none; border-radius: 50%; background: #7956b3; }
+.reward-chevron { color: #64748b; }
+[aria-expanded="true"] .reward-chevron { transform: rotate(180deg); }
+.reward-description {
+	margin-top: 0.75rem;
+	padding: 1rem 1.5rem;
+	border-radius: 1rem;
+	background: #0000000a;
+	color: #555555;
+	font-size: 1.3rem;
+	font-weight: 600;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
 </style>

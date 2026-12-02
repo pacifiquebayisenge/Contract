@@ -86,7 +86,6 @@ useHead({
 
 <style lang="scss">
 div#app-container {
-	touch-action: none;
 	overflow: hidden;
 	min-height: 100vh;
 
@@ -165,29 +164,6 @@ main > div:first-child {
 /* Prevent body scroll when modal is open */
 body.modal-open {
 	overflow: hidden;
-}
-
-/* Main content scroll area */
-main {
-	scrollbar-width: thin;
-	scrollbar-color: #c1c1c1 transparent;
-}
-
-main::-webkit-scrollbar {
-	width: 6px;
-}
-
-main::-webkit-scrollbar-track {
-	background: transparent;
-}
-
-main::-webkit-scrollbar-thumb {
-	background-color: #c1c1c1;
-	border-radius: 3px;
-}
-
-main::-webkit-scrollbar-thumb:hover {
-	background-color: #a8a8a8;
 }
 
 // .app-background {

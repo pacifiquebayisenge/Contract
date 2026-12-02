@@ -8,6 +8,7 @@ export type Activity = {
 	id: string
 	kind: 'violation' | 'reward' | 'contract' | 'shop' | 'shop-publication' | 'shop-expired' | 'shop-cancelled'
 	title: string
+	description?: string | null
 	amount: number | null
 	actorId: string
 	targetId?: string
@@ -65,9 +66,11 @@ export function useActivityInbox(
 		return {
 			id: row.id,
 			kind: 'reward',
-			title: row.description || 'Reward',
+			title: 'Reward',
+			description: row.description,
 			amount: row.amount,
 			actorId: row.giver_id,
+			targetId: row.receiver_id,
 			createdAt: row.created_at,
 		}
 	}
@@ -153,13 +156,11 @@ export function useActivityInbox(
 				supabase.from('shop_items').select('*').eq('status', 'expired').order('expired_at', { ascending: false }).limit(25),
 				supabase.from('shop_items').select('*').eq('status', 'cancelled').order('cancelled_at', { ascending: false }).limit(25),
 			])
-			if (violations.error) throw violations.error
-			if (rewards.error) throw rewards.error
-			if (contracts.error) throw contracts.error
-			if (purchases.error) throw purchases.error
-			if (publications.error) throw publications.error
-			if (expirations.error) throw expirations.error
-			if (cancellations.error) throw cancellations.error
+			const results = [violations, rewards, contracts, purchases, publications, expirations, cancellations]
+			if (results.every(({ error }) => error)) throw rewards.error
+			for (const { error } of results) {
+				if (error) console.error('Failed to load an inbox activity source:', error)
+			}
 
 			const recent = [
 				...(violations.data ?? []).map(violationActivity),
@@ -179,12 +180,12 @@ export function useActivityInbox(
 			if (id && !focused) {
 				if (kind === 'reward') {
 					const { data, error } = await rewardQuery(userId).eq('id', id).maybeSingle()
-					if (error) throw error
+					if (error) console.error('Failed to load focused inbox activity:', error)
 					if (data) focused = rewardActivity(data)
 				} else {
 					const eventType = kind === 'contract' ? 'streak_use' : 'violation'
 					const { data, error } = await eventQuery(userId, eventType).eq('id', id).maybeSingle()
-					if (error) throw error
+					if (error) console.error('Failed to load focused inbox activity:', error)
 					if (data) focused = kind === 'contract' ? contractActivity(data) : violationActivity(data)
 				}
 			}

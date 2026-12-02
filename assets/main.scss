@@ -1,11 +1,18 @@
 html {
 	font-size: 62.5%;
-	touch-action: none;
 }
 
 body {
 	height: 100%;
-	touch-action: none;
+}
+
+* {
+	scrollbar-width: none;
+}
+
+*::-webkit-scrollbar,
+.n-scrollbar-rail {
+	display: none;
 }
 
 :root {
@@ -230,50 +237,11 @@ body {
 
 .invisible-scroll {
 	overflow-y: scroll;
-	height: 100vh; // what is this doing here ???
-
-	// Hide scrollbar but keep scroll behavior
-	:deep(.n-scrollbar-container) {
-		scrollbar-width: none; // Firefox
-		-ms-overflow-style: none; // IE and Edge
-
-		&::-webkit-scrollbar {
-			display: none; // Chrome, Safari, Opera
-		}
-	}
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
-	scrollbar-width: none;
+	height: 100vh;
 }
 
 .invisible-scroll-component {
 	overflow-y: scroll;
-
-	// Hide scrollbar but keep scroll behavior
-	:deep(.n-scrollbar-container) {
-		scrollbar-width: none; // Firefox
-		-ms-overflow-style: none; // IE and Edge
-
-		&::-webkit-scrollbar {
-			display: none; // Chrome, Safari, Opera
-		}
-	}
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
-	scrollbar-width: none;
-}
-
-.scrollbar-hidden {
-	scrollbar-width: none;
-	touch-action: pan-y;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
 }
 
 .page-bottom-padding {
